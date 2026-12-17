@@ -220,8 +220,9 @@
 
 - (void)refreshStatus {
     auto st = mysupermarket::Il2CppBridge::shared().status();
-    self.statusLabel.text = [NSString stringWithFormat:@"Lv:%d  Cash:%d  Dia:%d\n%s",
+    self.statusLabel.text = [NSString stringWithFormat:@"Lv:%d Exp:%d Cash:%d Dia:%d\n%s",
                              st.current_level,
+                             st.current_exp,
                              st.current_money,
                              st.current_diamond,
                              st.last_message.c_str()];

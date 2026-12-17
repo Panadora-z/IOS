@@ -15,6 +15,7 @@ struct BridgeStatus {
     int32_t current_money = 0;
     int32_t current_diamond = 0;
     int32_t current_level = 0;
+    int32_t current_exp = 0;
     std::string last_message;
 };
 
@@ -52,11 +53,15 @@ private:
     Il2CppClass* find_class(const char* image_substr, const char* ns, const char* name) const;
     const MethodInfo* find_method_any_arity(Il2CppClass* klass, const char* name, int preferred_params = -1) const;
     Il2CppObject* get_singleton_instance(Il2CppClass* klass) const;
+    Il2CppObject* get_market_data() const;
     Il2CppObject* invoke(const MethodInfo* method, void* obj, void** params) const;
     void ensure_thread_attached() const;
     int32_t read_money_internal() const;
     int32_t read_diamond_internal() const;
     int32_t read_level_internal() const;
+    int32_t read_exp_internal() const;
+    void heal_negative_exp_if_needed() const;
+    void save_market_data() const;
     void notify_ui_refresh() const;
 
     using DomainGetFn = Il2CppDomain* (*)();

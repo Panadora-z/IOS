@@ -105,6 +105,7 @@ void Il2CppBridge::ensure_thread_attached() const {
 
 BridgeStatus Il2CppBridge::status() {
     initialize();
+    heal_negative_exp_if_needed();
     return BridgeStatus{
         framework_loaded_,
         il2cpp_ready_,
@@ -114,6 +115,7 @@ BridgeStatus Il2CppBridge::status() {
         read_money_internal(),
         read_diamond_internal(),
         read_level_internal(),
+        read_exp_internal(),
         last_message_
     };
 }
@@ -181,6 +183,14 @@ Il2CppBridge::Il2CppObject* Il2CppBridge::get_singleton_instance(Il2CppClass* kl
     return getter ? invoke(getter, nullptr, nullptr) : nullptr;
 }
 
+Il2CppBridge::Il2CppObject* Il2CppBridge::get_market_data() const {
+    if (!il2cpp_ready_ || !cls_market_mgr_) return nullptr;
+    Il2CppObject* mgr = get_singleton_instance(cls_market_mgr_);
+    if (!mgr) return nullptr;
+    const MethodInfo* get_data = find_method_any_arity(cls_market_mgr_, "get_SuperMarketData", 0);
+    return get_data ? invoke(get_data, mgr, nullptr) : nullptr;
+}
+
 Il2CppBridge::Il2CppObject* Il2CppBridge::invoke(const MethodInfo* method, void* obj, void** params) const {
     if (!il2cpp_ready_ || !method) return nullptr;
     Il2CppException* exc = nullptr;
@@ -220,6 +230,46 @@ int32_t Il2CppBridge::read_level_internal() const {
         }
     }
     return 0;
+}
+
+int32_t Il2CppBridge::read_exp_internal() const {
+    Il2CppObject* data = get_market_data();
+    if (!data || !cls_market_data_ || !fn_class_get_field_ || !fn_field_get_value_) {
+        return 0;
+    }
+    FieldInfo* f_exp = fn_class_get_field_(cls_market_data_, "exp");
+    if (!f_exp) return 0;
+    int32_t exp = 0;
+    fn_field_get_value_(data, f_exp, &exp);
+    return exp;
+}
+
+void Il2CppBridge::heal_negative_exp_if_needed() const {
+    Il2CppObject* data = get_market_data();
+    if (!data || !cls_market_data_ || !fn_class_get_field_ || !fn_field_get_value_ || !fn_field_set_value_) {
+        return;
+    }
+    FieldInfo* f_exp = fn_class_get_field_(cls_market_data_, "exp");
+    if (!f_exp) return;
+    int32_t exp = 0;
+    fn_field_get_value_(data, f_exp, &exp);
+    if (exp < 0) {
+        int32_t zero = 0;
+        fn_field_set_value_(data, f_exp, &zero);
+        save_market_data();
+        notify_ui_refresh();
+    }
+}
+
+void Il2CppBridge::save_market_data() const {
+    if (!cls_market_mgr_) return;
+    Il2CppObject* mgr = get_singleton_instance(cls_market_mgr_);
+    const MethodInfo* save_m = find_method_any_arity(cls_market_mgr_, "Save", 1);
+    if (mgr && save_m) {
+        uint8_t force = 1;
+        void* sp[1] = {&force};
+        invoke(save_m, mgr, sp);
+    }
 }
 
 int32_t Il2CppBridge::read_diamond_internal() const {
@@ -266,6 +316,7 @@ void Il2CppBridge::notify_ui_refresh() const {
 
     const MethodInfo* m_money = find_method_any_arity(cls_main_form_, "OnUserMoneyChanged", 1);
     const MethodInfo* m_dia = find_method_any_arity(cls_main_form_, "OnUserDiamondChanged", 1);
+    const MethodInfo* m_exp = find_method_any_arity(cls_main_form_, "OnExpChanged", 1);
     const MethodInfo* m_lvl = find_method_any_arity(cls_main_form_, "RefreshLevel", 1);
     void* null_arg[1] = {nullptr};
 
@@ -273,6 +324,7 @@ void Il2CppBridge::notify_ui_refresh() const {
         if (!items[i]) continue;
         if (m_money) invoke(m_money, items[i], null_arg);
         if (m_dia) invoke(m_dia, items[i], null_arg);
+        if (m_exp) invoke(m_exp, items[i], null_arg);
         if (m_lvl) invoke(m_lvl, items[i], null_arg);
     }
 }
@@ -284,14 +336,7 @@ bool Il2CppBridge::add_money(int32_t amount) {
     }
     ensure_thread_attached();
 
-    Il2CppObject* market_mgr = get_singleton_instance(cls_market_mgr_);
-    if (!market_mgr) {
-        last_message_ = "SuperMarketDataManager.Instance is null";
-        return false;
-    }
-
-    const MethodInfo* get_data = find_method_any_arity(cls_market_mgr_, "get_SuperMarketData", 0);
-    Il2CppObject* market_data = get_data ? invoke(get_data, market_mgr, nullptr) : nullptr;
+    Il2CppObject* market_data = get_market_data();
     if (!market_data || !fn_class_get_field_ || !fn_field_get_value_ || !fn_field_set_value_) {
         last_message_ = "SuperMarketData is null";
         return false;
@@ -309,13 +354,7 @@ bool Il2CppBridge::add_money(int32_t amount) {
     int32_t next = static_cast<int32_t>(next64);
     fn_field_set_value_(market_data, f_money, &next);
 
-    const MethodInfo* save_m = find_method_any_arity(cls_market_mgr_, "Save", 1);
-    if (save_m) {
-        uint8_t force = 1;
-        void* sp[1] = {&force};
-        invoke(save_m, market_mgr, sp);
-    }
-
+    save_market_data();
     notify_ui_refresh();
     last_message_ = "Cash set OK";
     return true;
@@ -361,43 +400,134 @@ bool Il2CppBridge::add_diamond(int32_t amount) {
     return false;
 }
 
-bool Il2CppBridge::level_up() {
-    if (!initialize() || !cls_level_mgr_) {
-        last_message_ = "LevelManager missing";
-        return false;
-    }
-    ensure_thread_attached();
-    Il2CppObject* lvl_mgr = get_singleton_instance(cls_level_mgr_);
-    const MethodInfo* m_up = find_method_any_arity(cls_level_mgr_, "LevelUp", 0);
-    if (lvl_mgr && m_up) {
-        invoke(m_up, lvl_mgr, nullptr);
-        notify_ui_refresh();
-        last_message_ = "Level Up OK";
-        return true;
-    }
-    last_message_ = "LevelUp unavailable";
-    return false;
-}
-
 bool Il2CppBridge::add_exp(int32_t amount) {
-    if (!initialize() || !cls_market_mgr_) {
+    if (!initialize() || !cls_market_mgr_ || !cls_market_data_) {
         last_message_ = "SuperMarketDataManager missing";
         return false;
     }
     ensure_thread_attached();
+    heal_negative_exp_if_needed();
+
     Il2CppObject* mgr = get_singleton_instance(cls_market_mgr_);
-    const MethodInfo* m_exp = find_method_any_arity(cls_market_mgr_, "AddExp", 3);
-    if (!mgr || !m_exp) {
-        last_message_ = "AddExp unavailable";
+    Il2CppObject* data = get_market_data();
+    if (!mgr || !data) {
+        last_message_ = "SuperMarketData is null";
         return false;
     }
-    int32_t add = amount;
-    uint8_t need_ani = 1;
-    uint8_t need_eff = 1;
-    void* params[3] = {&add, &need_ani, &need_eff};
-    invoke(m_exp, mgr, params);
+
+    if (cls_level_mgr_ && fn_class_get_field_ && fn_field_set_value_) {
+        Il2CppObject* lvl_mgr = get_singleton_instance(cls_level_mgr_);
+        FieldInfo* f_blk = fn_class_get_field_(cls_level_mgr_, "_block");
+        if (lvl_mgr && f_blk) {
+            uint8_t unblk = 0;
+            fn_field_set_value_(lvl_mgr, f_blk, &unblk);
+        }
+    }
+
+    const int32_t before_exp = read_exp_internal();
+    const int32_t before_lvl = read_level_internal();
+
+    const MethodInfo* m_exp = find_method_any_arity(cls_market_mgr_, "AddExp", 3);
+    if (m_exp) {
+        int32_t add = amount;
+        uint8_t need_ani = 0;
+        uint8_t need_eff = 0;
+        void* params[3] = {&add, &need_ani, &need_eff};
+        invoke(m_exp, mgr, params);
+    }
+
+    // Fallback direct field write if AddExp did not advance exp or level
+    if (read_exp_internal() == before_exp && read_level_internal() == before_lvl &&
+        fn_class_get_field_ && fn_field_set_value_) {
+        FieldInfo* f_exp = fn_class_get_field_(cls_market_data_, "exp");
+        if (f_exp) {
+            int32_t next_exp = std::max<int32_t>(0, before_exp) + amount;
+            fn_field_set_value_(data, f_exp, &next_exp);
+        }
+    }
+
+    save_market_data();
     notify_ui_refresh();
-    last_message_ = "EXP added OK";
+    last_message_ = "EXP updated OK";
+    return true;
+}
+
+bool Il2CppBridge::level_up() {
+    if (!initialize() || !cls_market_mgr_ || !cls_market_data_) {
+        last_message_ = "SuperMarketDataManager missing";
+        return false;
+    }
+    ensure_thread_attached();
+    heal_negative_exp_if_needed();
+
+    Il2CppObject* mgr = get_singleton_instance(cls_market_mgr_);
+    Il2CppObject* data = get_market_data();
+    if (!mgr || !data || !fn_class_get_field_ || !fn_field_get_value_ || !fn_field_set_value_) {
+        last_message_ = "SuperMarketData is null";
+        return false;
+    }
+
+    if (cls_level_mgr_) {
+        Il2CppObject* lvl_mgr = get_singleton_instance(cls_level_mgr_);
+        FieldInfo* f_blk = fn_class_get_field_(cls_level_mgr_, "_block");
+        if (lvl_mgr && f_blk) {
+            uint8_t unblk = 0;
+            fn_field_set_value_(lvl_mgr, f_blk, &unblk);
+        }
+    }
+
+    int32_t cur_lvl = 1;
+    int32_t hospital_id = 1;
+    FieldInfo* f_lvl = fn_class_get_field_(cls_market_data_, "level");
+    FieldInfo* f_id = fn_class_get_field_(cls_market_data_, "id");
+    FieldInfo* f_exp = fn_class_get_field_(cls_market_data_, "exp");
+    if (f_lvl) fn_field_get_value_(data, f_lvl, &cur_lvl);
+    if (f_id) fn_field_get_value_(data, f_id, &hospital_id);
+
+    int32_t max_exp = 500;
+    if (cls_level_mgr_ && fn_object_unbox_) {
+        Il2CppObject* lvl_mgr = get_singleton_instance(cls_level_mgr_);
+        const MethodInfo* m_max = find_method_any_arity(cls_level_mgr_, "GetMaxExp", 2);
+        if (lvl_mgr && m_max) {
+            void* mp[2] = {&hospital_id, &cur_lvl};
+            Il2CppObject* boxed = invoke(m_max, lvl_mgr, mp);
+            if (boxed) {
+                void* raw = fn_object_unbox_(boxed);
+                if (raw && *reinterpret_cast<const int32_t*>(raw) > 0) {
+                    max_exp = *reinterpret_cast<const int32_t*>(raw);
+                }
+            }
+        }
+    }
+
+    // Try feeding exact max_exp so game runs native unlock + reward flow
+    add_exp(max_exp);
+
+    int32_t after_lvl = read_level_internal();
+    if (after_lvl <= cur_lvl && cls_level_mgr_) {
+        Il2CppObject* lvl_mgr = get_singleton_instance(cls_level_mgr_);
+        const MethodInfo* m_up = find_method_any_arity(cls_level_mgr_, "LevelUp", 0);
+        if (lvl_mgr && m_up) {
+            invoke(m_up, lvl_mgr, nullptr);
+            after_lvl = read_level_internal();
+        }
+    }
+
+    if (after_lvl <= cur_lvl && f_lvl) {
+        int32_t next_lvl = cur_lvl + 1;
+        int32_t zero_exp = 0;
+        fn_field_set_value_(data, f_lvl, &next_lvl);
+        if (f_exp) fn_field_set_value_(data, f_exp, &zero_exp);
+        if (cls_level_mgr_) {
+            Il2CppObject* lvl_mgr = get_singleton_instance(cls_level_mgr_);
+            const MethodInfo* m_ui = find_method_any_arity(cls_level_mgr_, "OpenLevelUpUI", 0);
+            if (lvl_mgr && m_ui) invoke(m_ui, lvl_mgr, nullptr);
+        }
+    }
+
+    save_market_data();
+    notify_ui_refresh();
+    last_message_ = "Level Up OK";
     return true;
 }
 
