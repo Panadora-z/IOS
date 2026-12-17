@@ -1,6 +1,8 @@
 // mysupermarket_ios/src/il2cpp_bridge.mm
 #include "il2cpp_bridge.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
@@ -37,7 +39,7 @@ Il2CppBridge& Il2CppBridge::shared() {
 }
 
 bool Il2CppBridge::initialize() {
-    if (il2cpp_ready_) {
+    if (il2cpp_ready_ && cls_user_data_mgr_ && cls_market_mgr_) {
         return true;
     }
 
@@ -54,26 +56,37 @@ bool Il2CppBridge::initialize() {
     fn_image_get_name_ = load_sym<ImageGetNameFn>(handle, "il2cpp_image_get_name");
     fn_class_from_name_ = load_sym<ClassFromNameFn>(handle, "il2cpp_class_from_name");
     fn_class_get_parent_ = load_sym<ClassGetParentFn>(handle, "il2cpp_class_get_parent");
+    fn_class_get_type_ = load_sym<ClassGetTypeFn>(handle, "il2cpp_class_get_type");
+    fn_type_get_object_ = load_sym<TypeGetObjectFn>(handle, "il2cpp_type_get_object");
     fn_class_get_methods_ = load_sym<ClassGetMethodsFn>(handle, "il2cpp_class_get_methods");
     fn_method_get_name_ = load_sym<MethodGetNameFn>(handle, "il2cpp_method_get_name");
     fn_method_get_param_count_ = load_sym<MethodGetParamCountFn>(handle, "il2cpp_method_get_param_count");
-    fn_method_get_param_ = load_sym<MethodGetParamFn>(handle, "il2cpp_method_get_param");
-    fn_type_get_type_ = load_sym<TypeGetTypeFn>(handle, "il2cpp_type_get_type");
     fn_class_get_method_ = load_sym<ClassGetMethodFn>(handle, "il2cpp_class_get_method_from_name");
+    fn_class_get_field_ = load_sym<ClassGetFieldFn>(handle, "il2cpp_class_get_field_from_name");
+    fn_field_get_value_ = load_sym<FieldGetValueFn>(handle, "il2cpp_field_get_value");
+    fn_field_set_value_ = load_sym<FieldSetValueFn>(handle, "il2cpp_field_set_value");
     fn_runtime_invoke_ = load_sym<RuntimeInvokeFn>(handle, "il2cpp_runtime_invoke");
+    fn_object_unbox_ = load_sym<ObjectUnboxFn>(handle, "il2cpp_object_unbox");
+    fn_string_new_ = load_sym<StringNewFn>(handle, "il2cpp_string_new");
+    fn_array_length_ = load_sym<ArrayLengthFn>(handle, "il2cpp_array_length");
     fn_thread_attach_ = load_sym<ThreadAttachFn>(handle, "il2cpp_thread_attach");
 
     il2cpp_ready_ = fn_domain_get_ && fn_get_assemblies_ && fn_assembly_get_image_ &&
                     fn_image_get_name_ && fn_class_from_name_ && fn_class_get_method_ &&
-                    fn_runtime_invoke_ && fn_thread_attach_;
+                    fn_runtime_invoke_ && fn_thread_attach_ && fn_string_new_;
     if (!il2cpp_ready_) {
         last_message_ = "IL2CPP symbols unavailable";
         return false;
     }
 
     ensure_thread_attached();
-    cls_user_data_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "UserDataManager");
+    cls_user_data_mgr_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "UserDataManager");
+    cls_user_data_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "UserData");
+    cls_market_mgr_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "SuperMarketDataManager");
+    cls_market_data_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "SuperMarketData");
     cls_gm_config_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.Common", "GMConfigManager");
+    cls_main_form_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.UI.Main", "MainForm");
+    cls_unity_obj_ = find_class("UnityEngine.CoreModule", "UnityEngine", "Object");
     cls_time_ = find_class("UnityEngine.CoreModule", "UnityEngine", "Time");
     last_message_ = "Bridge ready";
     return true;
@@ -88,13 +101,16 @@ void Il2CppBridge::ensure_thread_attached() const {
     }
 }
 
-BridgeStatus Il2CppBridge::status() const {
+BridgeStatus Il2CppBridge::status() {
+    initialize();
     return BridgeStatus{
         framework_loaded_,
         il2cpp_ready_,
-        cls_user_data_ != nullptr,
+        cls_user_data_mgr_ != nullptr,
+        cls_market_mgr_ != nullptr,
         cls_gm_config_ != nullptr,
-        cls_time_ != nullptr,
+        read_money_internal(),
+        read_diamond_internal(),
         last_message_
     };
 }
@@ -102,18 +118,13 @@ BridgeStatus Il2CppBridge::status() const {
 Il2CppBridge::Il2CppClass* Il2CppBridge::find_class(const char* image_substr,
                                                     const char* ns,
                                                     const char* name) const {
-    if (!il2cpp_ready_) {
-        return nullptr;
-    }
+    if (!il2cpp_ready_) return nullptr;
     Il2CppDomain* domain = fn_domain_get_();
-    if (!domain) {
-        return nullptr;
-    }
+    if (!domain) return nullptr;
     size_t count = 0;
     const Il2CppAssembly** assemblies = fn_get_assemblies_(domain, &count);
-    if (!assemblies) {
-        return nullptr;
-    }
+    if (!assemblies) return nullptr;
+
     for (size_t i = 0; i < count; ++i) {
         const Il2CppImage* img = fn_assembly_get_image_(assemblies[i]);
         if (!img) continue;
@@ -128,9 +139,7 @@ Il2CppBridge::Il2CppClass* Il2CppBridge::find_class(const char* image_substr,
 const Il2CppBridge::MethodInfo* Il2CppBridge::find_method_any_arity(Il2CppClass* klass,
                                                                     const char* name,
                                                                     int preferred_params) const {
-    if (!il2cpp_ready_ || !klass) {
-        return nullptr;
-    }
+    if (!il2cpp_ready_ || !klass) return nullptr;
     if (preferred_params >= 0) {
         const MethodInfo* direct = fn_class_get_method_(klass, name, preferred_params);
         if (direct) return direct;
@@ -143,7 +152,10 @@ const Il2CppBridge::MethodInfo* Il2CppBridge::find_method_any_arity(Il2CppClass*
             while (const MethodInfo* m = fn_class_get_methods_(cursor, &iter)) {
                 const char* mname = fn_method_get_name_(m);
                 if (mname && std::strcmp(mname, name) == 0) {
-                    return m;
+                    if (preferred_params < 0 || !fn_method_get_param_count_ ||
+                        static_cast<int>(fn_method_get_param_count_(m)) == preferred_params) {
+                        return m;
+                    }
                 }
             }
         } else {
@@ -173,71 +185,160 @@ Il2CppBridge::Il2CppObject* Il2CppBridge::invoke(const MethodInfo* method, void*
     return exc ? nullptr : ret;
 }
 
-bool Il2CppBridge::add_money(double amount) {
-    if (!initialize() || !cls_user_data_) {
-        last_message_ = "UserDataManager missing";
+int32_t Il2CppBridge::read_money_internal() const {
+    if (!il2cpp_ready_ || !cls_market_mgr_) return 0;
+    ensure_thread_attached();
+    Il2CppObject* mgr = get_singleton_instance(cls_market_mgr_);
+    if (!mgr) return 0;
+
+    const MethodInfo* get_money = find_method_any_arity(cls_market_mgr_, "GetMoneyInt", 0);
+    if (get_money && fn_object_unbox_) {
+        Il2CppObject* boxed = invoke(get_money, mgr, nullptr);
+        if (boxed) {
+            void* raw = fn_object_unbox_(boxed);
+            if (raw) return *reinterpret_cast<const int32_t*>(raw);
+        }
+    }
+    return 0;
+}
+
+int32_t Il2CppBridge::read_diamond_internal() const {
+    if (!il2cpp_ready_ || !cls_user_data_mgr_ || !cls_user_data_ ||
+        !fn_class_get_field_ || !fn_field_get_value_) {
+        return 0;
+    }
+    ensure_thread_attached();
+    Il2CppObject* mgr = get_singleton_instance(cls_user_data_mgr_);
+    if (!mgr) return 0;
+
+    FieldInfo* f_ud = fn_class_get_field_(cls_user_data_mgr_, "userData");
+    if (!f_ud) return 0;
+    Il2CppObject* ud = nullptr;
+    fn_field_get_value_(mgr, f_ud, &ud);
+    if (!ud) return 0;
+
+    FieldInfo* f_dia = fn_class_get_field_(cls_user_data_, "Diamond");
+    if (!f_dia) return 0;
+    int32_t dia = 0;
+    fn_field_get_value_(ud, f_dia, &dia);
+    return dia;
+}
+
+void Il2CppBridge::notify_ui_refresh() const {
+    if (!cls_main_form_ || !cls_unity_obj_ || !fn_class_get_type_ ||
+        !fn_type_get_object_ || !fn_array_length_) {
+        return;
+    }
+    const MethodInfo* find_objs = find_method_any_arity(cls_unity_obj_, "FindObjectsOfType", 1);
+    if (!find_objs) return;
+
+    const Il2CppType* t = fn_class_get_type_(cls_main_form_);
+    Il2CppObject* type_obj = t ? fn_type_get_object_(t) : nullptr;
+    if (!type_obj) return;
+
+    void* fparams[1] = {type_obj};
+    Il2CppObject* arr_obj = invoke(find_objs, nullptr, fparams);
+    if (!arr_obj) return;
+
+    Il2CppArray* arr = reinterpret_cast<Il2CppArray*>(arr_obj);
+    uint32_t len = fn_array_length_(arr);
+    Il2CppObject** items = reinterpret_cast<Il2CppObject**>(reinterpret_cast<uint8_t*>(arr) + 0x20);
+
+    const MethodInfo* m_money = find_method_any_arity(cls_main_form_, "OnUserMoneyChanged", 1);
+    const MethodInfo* m_dia = find_method_any_arity(cls_main_form_, "OnUserDiamondChanged", 1);
+    void* null_arg[1] = {nullptr};
+
+    for (uint32_t i = 0; i < len && i < 8; ++i) {
+        if (!items[i]) continue;
+        if (m_money) invoke(m_money, items[i], null_arg);
+        if (m_dia) invoke(m_dia, items[i], null_arg);
+    }
+}
+
+bool Il2CppBridge::add_money(int32_t amount) {
+    if (!initialize() || !cls_market_mgr_ || !cls_market_data_) {
+        last_message_ = "SuperMarketDataManager missing";
         return false;
     }
     ensure_thread_attached();
-    Il2CppObject* inst = get_singleton_instance(cls_user_data_);
-    if (!inst) {
-        last_message_ = "UserDataManager.Instance is null";
+
+    Il2CppObject* market_mgr = get_singleton_instance(cls_market_mgr_);
+    if (!market_mgr) {
+        last_message_ = "SuperMarketDataManager.Instance is null";
         return false;
     }
 
-    const MethodInfo* m = find_method_any_arity(cls_user_data_, "AddMoney");
-    if (!m) {
-        last_message_ = "AddMoney method not found";
+    const MethodInfo* get_data = find_method_any_arity(cls_market_mgr_, "get_SuperMarketData", 0);
+    Il2CppObject* market_data = get_data ? invoke(get_data, market_mgr, nullptr) : nullptr;
+    if (!market_data || !fn_class_get_field_ || !fn_field_get_value_ || !fn_field_set_value_) {
+        last_message_ = "SuperMarketData is null";
         return false;
     }
 
-    int32_t i32_amt = static_cast<int32_t>(amount);
-    int64_t i64_amt = static_cast<int64_t>(amount);
-    float f32_amt = static_cast<float>(amount);
-    double f64_amt = amount;
-    void* arg0 = &i32_amt;
-
-    if (fn_method_get_param_ && fn_type_get_type_) {
-        const Il2CppType* t0 = fn_method_get_param_(m, 0);
-        const int type_enum = t0 ? fn_type_get_type_(t0) : 0x08;
-        if (type_enum == 0x0a) arg0 = &i64_amt;      // IL2CPP_TYPE_I8
-        else if (type_enum == 0x0c) arg0 = &f32_amt; // IL2CPP_TYPE_R4
-        else if (type_enum == 0x0d) arg0 = &f64_amt; // IL2CPP_TYPE_R8
+    FieldInfo* f_money = fn_class_get_field_(cls_market_data_, "money");
+    if (!f_money) {
+        last_message_ = "SuperMarketData.money field missing";
+        return false;
     }
 
-    uint8_t refresh = 1;
-    uint8_t allow_minus = 0;
-    void* params[4] = {arg0, &refresh, &allow_minus, &refresh};
-    invoke(m, inst, params);
-    last_message_ = "Money updated";
+    int32_t cur = 0;
+    fn_field_get_value_(market_data, f_money, &cur);
+    const int64_t next64 = std::min<int64_t>(2000000000LL, std::max<int64_t>(0LL, static_cast<int64_t>(cur) + amount));
+    int32_t next = static_cast<int32_t>(next64);
+    fn_field_set_value_(market_data, f_money, &next);
+
+    const MethodInfo* save_m = find_method_any_arity(cls_market_mgr_, "Save", 1);
+    if (save_m) {
+        uint8_t force = 1;
+        void* sp[1] = {&force};
+        invoke(save_m, market_mgr, sp);
+    }
+
+    notify_ui_refresh();
+    last_message_ = "Cash set OK";
     return true;
 }
 
 bool Il2CppBridge::add_diamond(int32_t amount) {
-    if (!initialize() || !cls_user_data_) {
+    if (!initialize() || !cls_user_data_mgr_) {
         last_message_ = "UserDataManager missing";
         return false;
     }
     ensure_thread_attached();
-    Il2CppObject* inst = get_singleton_instance(cls_user_data_);
+    Il2CppObject* inst = get_singleton_instance(cls_user_data_mgr_);
     if (!inst) {
         last_message_ = "UserDataManager.Instance is null";
         return false;
     }
 
-    const MethodInfo* m = find_method_any_arity(cls_user_data_, "AddDiamond");
-    if (!m) {
-        last_message_ = "AddDiamond method not found";
-        return false;
+    // Prefer SetDiamond(int) with direct UserData.Diamond read to avoid any 4-arg string mismatch
+    const int32_t cur = read_diamond_internal();
+    const int64_t next64 = std::min<int64_t>(2000000000LL, std::max<int64_t>(0LL, static_cast<int64_t>(cur) + amount));
+    int32_t next = static_cast<int32_t>(next64);
+
+    const MethodInfo* set_dia = find_method_any_arity(cls_user_data_mgr_, "SetDiamond", 1);
+    if (set_dia) {
+        void* p[1] = {&next};
+        invoke(set_dia, inst, p);
+        last_message_ = "Diamond set OK";
+        return true;
     }
 
-    int32_t amt = amount;
-    bool refresh = true;
-    bool allow_minus = false;
-    void* params[3] = {&amt, &refresh, &allow_minus};
-    invoke(m, inst, params);
-    last_message_ = "Diamond updated";
-    return true;
+    // Fallback: AddDiamond(int add, string source, bool refresh, bool allowMinus)
+    const MethodInfo* add_dia = find_method_any_arity(cls_user_data_mgr_, "AddDiamond", 4);
+    if (add_dia) {
+        int32_t amt = amount;
+        Il2CppString* src = fn_string_new_("gm");
+        uint8_t refresh = 1;
+        uint8_t allow_minus = 0;
+        void* params[4] = {&amt, src, &refresh, &allow_minus};
+        invoke(add_dia, inst, params);
+        last_message_ = "Diamond added OK";
+        return true;
+    }
+
+    last_message_ = "SetDiamond/AddDiamond missing";
+    return false;
 }
 
 bool Il2CppBridge::set_gm_open(bool enabled) {
@@ -255,8 +356,63 @@ bool Il2CppBridge::set_gm_open(bool enabled) {
     uint8_t val = enabled ? 1 : 0;
     void* params[1] = {&val};
     invoke(m, inst, params);
-    last_message_ = enabled ? "Built-in GM enabled" : "Built-in GM disabled";
+
+    // Refresh MainForm GM button visibility
+    if (cls_main_form_ && cls_unity_obj_ && fn_class_get_type_ && fn_type_get_object_ && fn_array_length_) {
+        const MethodInfo* find_objs = find_method_any_arity(cls_unity_obj_, "FindObjectsOfType", 1);
+        const Il2CppType* t = fn_class_get_type_(cls_main_form_);
+        Il2CppObject* type_obj = t ? fn_type_get_object_(t) : nullptr;
+        if (find_objs && type_obj) {
+            void* fp[1] = {type_obj};
+            Il2CppObject* arr_obj = invoke(find_objs, nullptr, fp);
+            if (arr_obj) {
+                Il2CppArray* arr = reinterpret_cast<Il2CppArray*>(arr_obj);
+                uint32_t len = fn_array_length_(arr);
+                Il2CppObject** items = reinterpret_cast<Il2CppObject**>(reinterpret_cast<uint8_t*>(arr) + 0x20);
+                const MethodInfo* m_ref = find_method_any_arity(cls_main_form_, "RefreshGMState", 1);
+                void* np[1] = {nullptr};
+                for (uint32_t i = 0; i < len && i < 8; ++i) {
+                    if (items[i] && m_ref) invoke(m_ref, items[i], np);
+                }
+            }
+        }
+    }
+
+    last_message_ = enabled ? "Built-in GM ON" : "Built-in GM OFF";
     return true;
+}
+
+bool Il2CppBridge::open_native_gm() {
+    if (!initialize() || !cls_main_form_ || !cls_unity_obj_ ||
+        !fn_class_get_type_ || !fn_type_get_object_ || !fn_array_length_) {
+        last_message_ = "MainForm missing";
+        return false;
+    }
+    set_gm_open(true);
+
+    const MethodInfo* find_objs = find_method_any_arity(cls_unity_obj_, "FindObjectsOfType", 1);
+    const Il2CppType* t = fn_class_get_type_(cls_main_form_);
+    Il2CppObject* type_obj = t ? fn_type_get_object_(t) : nullptr;
+    if (!find_objs || !type_obj) return false;
+
+    void* fp[1] = {type_obj};
+    Il2CppObject* arr_obj = invoke(find_objs, nullptr, fp);
+    if (!arr_obj) return false;
+
+    Il2CppArray* arr = reinterpret_cast<Il2CppArray*>(arr_obj);
+    uint32_t len = fn_array_length_(arr);
+    Il2CppObject** items = reinterpret_cast<Il2CppObject**>(reinterpret_cast<uint8_t*>(arr) + 0x20);
+    const MethodInfo* m_open = find_method_any_arity(cls_main_form_, "OpenGM", 0);
+
+    for (uint32_t i = 0; i < len && i < 8; ++i) {
+        if (items[i] && m_open) {
+            invoke(m_open, items[i], nullptr);
+            last_message_ = "Opened Native GMForm";
+            return true;
+        }
+    }
+    last_message_ = "MainForm instance not active";
+    return false;
 }
 
 bool Il2CppBridge::set_auto_stock(bool enabled) {

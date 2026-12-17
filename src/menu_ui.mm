@@ -87,7 +87,6 @@
 
     UIView *root = self.overlayWindow.rootViewController.view;
 
-    // Floating draggable toggle button
     self.pillButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.pillButton.frame = CGRectMake(16.0, 76.0, 68.0, 32.0);
     self.pillButton.backgroundColor = [UIColor colorWithRed:0.06 green:0.09 blue:0.13 alpha:0.90];
@@ -103,10 +102,9 @@
     [self.pillButton addGestureRecognizer:pan];
     [root addSubview:self.pillButton];
 
-    // Menu panel
     CGFloat pw = MIN(310.0, bounds.size.width - 32.0);
-    CGFloat ph = 370.0;
-    self.panelView = [[UIView alloc] initWithFrame:CGRectMake((bounds.size.width - pw) * 0.5, 118.0, pw, ph)];
+    CGFloat ph = 414.0;
+    self.panelView = [[UIView alloc] initWithFrame:CGRectMake((bounds.size.width - pw) * 0.5, 114.0, pw, ph)];
     self.panelView.backgroundColor = [UIColor colorWithRed:0.07 green:0.09 blue:0.14 alpha:0.95];
     self.panelView.layer.cornerRadius = 12.0;
     self.panelView.layer.borderWidth = 1.3;
@@ -127,13 +125,13 @@
     [closeBtn addTarget:self action:@selector(onToggleMenu) forControlEvents:UIControlEventTouchUpInside];
     [self.panelView addSubview:closeBtn];
 
-    self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 38, pw - 28, 32)];
-    self.statusLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
+    self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 38, pw - 28, 34)];
+    self.statusLabel.textColor = [UIColor colorWithWhite:0.85 alpha:1.0];
     self.statusLabel.font = [UIFont fontWithName:@"Menlo" size:10.5] ?: [UIFont systemFontOfSize:10.5];
     self.statusLabel.numberOfLines = 2;
     [self.panelView addSubview:self.statusLabel];
 
-    CGFloat y = 78.0;
+    CGFloat y = 80.0;
     CGFloat halfW = (pw - 36.0) * 0.5;
 
     [self.panelView addSubview:[self makeButton:@"+10K Cash" frame:CGRectMake(14, y, halfW, 34) action:@selector(onAddMoney10k)]];
@@ -142,9 +140,12 @@
 
     [self.panelView addSubview:[self makeButton:@"+1K Diamond" frame:CGRectMake(14, y, halfW, 34) action:@selector(onAddDia1k)]];
     [self.panelView addSubview:[self makeButton:@"+50K Diamond" frame:CGRectMake(22 + halfW, y, halfW, 34) action:@selector(onAddDia50k)]];
-    y += 46.0;
+    y += 42.0;
 
-    [self addSwitchRow:@"Built-in GM Menu" y:y action:@selector(onToggleGM:)];
+    [self.panelView addSubview:[self makeButton:@"Open Native GMForm (Dev Menu)" frame:CGRectMake(14, y, pw - 28, 34) action:@selector(onOpenNativeGM)]];
+    y += 44.0;
+
+    [self addSwitchRow:@"Show GM Button" y:y action:@selector(onToggleGM:)];
     y += 38.0;
     [self addSwitchRow:@"Auto Stock" y:y action:@selector(onToggleAutoStock:)];
     y += 38.0;
@@ -200,12 +201,10 @@
 }
 
 - (void)refreshStatus {
-    mysupermarket::Il2CppBridge::shared().initialize();
     auto st = mysupermarket::Il2CppBridge::shared().status();
-    self.statusLabel.text = [NSString stringWithFormat:@"IL2CPP:%s UserData:%s GM:%s\n%s",
-                             st.il2cpp_ready ? "OK" : "NO",
-                             st.user_data_found ? "OK" : "NO",
-                             st.gm_config_found ? "OK" : "NO",
+    self.statusLabel.text = [NSString stringWithFormat:@"Cash:%d  Dia:%d\n%s",
+                             st.current_money,
+                             st.current_diamond,
                              st.last_message.c_str()];
 }
 
@@ -227,12 +226,12 @@
 }
 
 - (void)onAddMoney10k {
-    mysupermarket::Il2CppBridge::shared().add_money(10000.0);
+    mysupermarket::Il2CppBridge::shared().add_money(10000);
     [self refreshStatus];
 }
 
 - (void)onAddMoney1m {
-    mysupermarket::Il2CppBridge::shared().add_money(1000000.0);
+    mysupermarket::Il2CppBridge::shared().add_money(1000000);
     [self refreshStatus];
 }
 
@@ -244,6 +243,11 @@
 - (void)onAddDia50k {
     mysupermarket::Il2CppBridge::shared().add_diamond(50000);
     [self refreshStatus];
+}
+
+- (void)onOpenNativeGM {
+    mysupermarket::Il2CppBridge::shared().open_native_gm();
+    self.panelView.hidden = YES;
 }
 
 - (void)onToggleGM:(UISwitch *)sw {
