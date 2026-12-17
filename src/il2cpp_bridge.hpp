@@ -14,6 +14,7 @@ struct BridgeStatus {
     bool gm_config_found = false;
     int32_t current_money = 0;
     int32_t current_diamond = 0;
+    int32_t current_level = 0;
     std::string last_message;
 };
 
@@ -26,6 +27,9 @@ public:
 
     bool add_money(int32_t amount);
     bool add_diamond(int32_t amount);
+    bool level_up();
+    bool add_exp(int32_t amount);
+    bool set_block_ads(bool enabled, bool quiet = false);
     bool set_gm_open(bool enabled);
     bool open_native_gm();
     bool set_auto_stock(bool enabled);
@@ -52,6 +56,7 @@ private:
     void ensure_thread_attached() const;
     int32_t read_money_internal() const;
     int32_t read_diamond_internal() const;
+    int32_t read_level_internal() const;
     void notify_ui_refresh() const;
 
     using DomainGetFn = Il2CppDomain* (*)();
@@ -100,6 +105,8 @@ private:
     Il2CppClass* cls_user_data_ = nullptr;
     Il2CppClass* cls_market_mgr_ = nullptr;
     Il2CppClass* cls_market_data_ = nullptr;
+    Il2CppClass* cls_level_mgr_ = nullptr;
+    Il2CppClass* cls_ad_mgr_ = nullptr;
     Il2CppClass* cls_gm_config_ = nullptr;
     Il2CppClass* cls_main_form_ = nullptr;
     Il2CppClass* cls_unity_obj_ = nullptr;

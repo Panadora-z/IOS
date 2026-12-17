@@ -39,7 +39,7 @@ Il2CppBridge& Il2CppBridge::shared() {
 }
 
 bool Il2CppBridge::initialize() {
-    if (il2cpp_ready_ && cls_user_data_mgr_ && cls_market_mgr_) {
+    if (il2cpp_ready_ && cls_user_data_mgr_ && cls_market_mgr_ && cls_level_mgr_ && cls_ad_mgr_) {
         return true;
     }
 
@@ -84,6 +84,8 @@ bool Il2CppBridge::initialize() {
     cls_user_data_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "UserData");
     cls_market_mgr_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "SuperMarketDataManager");
     cls_market_data_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameData", "SuperMarketData");
+    cls_level_mgr_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameLogic", "LevelManager");
+    cls_ad_mgr_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.GameLogic", "GameAdManager");
     cls_gm_config_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.Common", "GMConfigManager");
     cls_main_form_ = find_class("Assembly-CSharp", "MySupermarket.Scripts.UI.Main", "MainForm");
     cls_unity_obj_ = find_class("UnityEngine.CoreModule", "UnityEngine", "Object");
@@ -111,6 +113,7 @@ BridgeStatus Il2CppBridge::status() {
         cls_gm_config_ != nullptr,
         read_money_internal(),
         read_diamond_internal(),
+        read_level_internal(),
         last_message_
     };
 }
@@ -202,6 +205,23 @@ int32_t Il2CppBridge::read_money_internal() const {
     return 0;
 }
 
+int32_t Il2CppBridge::read_level_internal() const {
+    if (!il2cpp_ready_ || !cls_market_mgr_) return 0;
+    ensure_thread_attached();
+    Il2CppObject* mgr = get_singleton_instance(cls_market_mgr_);
+    if (!mgr) return 0;
+
+    const MethodInfo* get_lvl = find_method_any_arity(cls_market_mgr_, "GetLevel", 0);
+    if (get_lvl && fn_object_unbox_) {
+        Il2CppObject* boxed = invoke(get_lvl, mgr, nullptr);
+        if (boxed) {
+            void* raw = fn_object_unbox_(boxed);
+            if (raw) return *reinterpret_cast<const int32_t*>(raw);
+        }
+    }
+    return 0;
+}
+
 int32_t Il2CppBridge::read_diamond_internal() const {
     if (!il2cpp_ready_ || !cls_user_data_mgr_ || !cls_user_data_ ||
         !fn_class_get_field_ || !fn_field_get_value_) {
@@ -246,12 +266,14 @@ void Il2CppBridge::notify_ui_refresh() const {
 
     const MethodInfo* m_money = find_method_any_arity(cls_main_form_, "OnUserMoneyChanged", 1);
     const MethodInfo* m_dia = find_method_any_arity(cls_main_form_, "OnUserDiamondChanged", 1);
+    const MethodInfo* m_lvl = find_method_any_arity(cls_main_form_, "RefreshLevel", 1);
     void* null_arg[1] = {nullptr};
 
     for (uint32_t i = 0; i < len && i < 8; ++i) {
         if (!items[i]) continue;
         if (m_money) invoke(m_money, items[i], null_arg);
         if (m_dia) invoke(m_dia, items[i], null_arg);
+        if (m_lvl) invoke(m_lvl, items[i], null_arg);
     }
 }
 
@@ -311,7 +333,6 @@ bool Il2CppBridge::add_diamond(int32_t amount) {
         return false;
     }
 
-    // Prefer SetDiamond(int) with direct UserData.Diamond read to avoid any 4-arg string mismatch
     const int32_t cur = read_diamond_internal();
     const int64_t next64 = std::min<int64_t>(2000000000LL, std::max<int64_t>(0LL, static_cast<int64_t>(cur) + amount));
     int32_t next = static_cast<int32_t>(next64);
@@ -324,7 +345,6 @@ bool Il2CppBridge::add_diamond(int32_t amount) {
         return true;
     }
 
-    // Fallback: AddDiamond(int add, string source, bool refresh, bool allowMinus)
     const MethodInfo* add_dia = find_method_any_arity(cls_user_data_mgr_, "AddDiamond", 4);
     if (add_dia) {
         int32_t amt = amount;
@@ -339,6 +359,109 @@ bool Il2CppBridge::add_diamond(int32_t amount) {
 
     last_message_ = "SetDiamond/AddDiamond missing";
     return false;
+}
+
+bool Il2CppBridge::level_up() {
+    if (!initialize() || !cls_level_mgr_) {
+        last_message_ = "LevelManager missing";
+        return false;
+    }
+    ensure_thread_attached();
+    Il2CppObject* lvl_mgr = get_singleton_instance(cls_level_mgr_);
+    const MethodInfo* m_up = find_method_any_arity(cls_level_mgr_, "LevelUp", 0);
+    if (lvl_mgr && m_up) {
+        invoke(m_up, lvl_mgr, nullptr);
+        notify_ui_refresh();
+        last_message_ = "Level Up OK";
+        return true;
+    }
+    last_message_ = "LevelUp unavailable";
+    return false;
+}
+
+bool Il2CppBridge::add_exp(int32_t amount) {
+    if (!initialize() || !cls_market_mgr_) {
+        last_message_ = "SuperMarketDataManager missing";
+        return false;
+    }
+    ensure_thread_attached();
+    Il2CppObject* mgr = get_singleton_instance(cls_market_mgr_);
+    const MethodInfo* m_exp = find_method_any_arity(cls_market_mgr_, "AddExp", 3);
+    if (!mgr || !m_exp) {
+        last_message_ = "AddExp unavailable";
+        return false;
+    }
+    int32_t add = amount;
+    uint8_t need_ani = 1;
+    uint8_t need_eff = 1;
+    void* params[3] = {&add, &need_ani, &need_eff};
+    invoke(m_exp, mgr, params);
+    notify_ui_refresh();
+    last_message_ = "EXP added OK";
+    return true;
+}
+
+bool Il2CppBridge::set_block_ads(bool enabled, bool quiet) {
+    if (!initialize() || !cls_ad_mgr_) {
+        if (!quiet) last_message_ = "GameAdManager missing";
+        return false;
+    }
+    ensure_thread_attached();
+    Il2CppObject* ad_mgr = get_singleton_instance(cls_ad_mgr_);
+    if (!ad_mgr) {
+        if (!quiet) last_message_ = "GameAdManager.Instance is null";
+        return false;
+    }
+
+    if (enabled) {
+        const MethodInfo* stop_loop = find_method_any_arity(cls_ad_mgr_, "StopInterstitialInLoop", 0);
+        const MethodInfo* hide_banner = find_method_any_arity(cls_ad_mgr_, "HideBanner", 0);
+        const MethodInfo* check_can = find_method_any_arity(cls_ad_mgr_, "CheckCanShowAD", 2);
+        const MethodInfo* set_wait = find_method_any_arity(cls_ad_mgr_, "set_WaitShowInterstitial", 1);
+
+        if (stop_loop) invoke(stop_loop, ad_mgr, nullptr);
+        if (hide_banner) invoke(hide_banner, ad_mgr, nullptr);
+        if (check_can) {
+            uint8_t f = 0;
+            void* p[2] = {&f, &f};
+            invoke(check_can, ad_mgr, p);
+        }
+        if (set_wait) {
+            uint8_t f = 0;
+            void* p[1] = {&f};
+            invoke(set_wait, ad_mgr, p);
+        }
+    }
+
+    if (fn_class_get_field_ && fn_field_set_value_) {
+        auto set_bool = [&](const char* name, bool v) {
+            FieldInfo* f = fn_class_get_field_(cls_ad_mgr_, name);
+            if (f) {
+                uint8_t val = v ? 1 : 0;
+                fn_field_set_value_(ad_mgr, f, &val);
+            }
+        };
+        auto set_float = [&](const char* name, float v) {
+            FieldInfo* f = fn_class_get_field_(cls_ad_mgr_, name);
+            if (f) {
+                fn_field_set_value_(ad_mgr, f, &v);
+            }
+        };
+
+        set_bool("_blockInterstitial", enabled);
+        set_bool("_canShowAd", !enabled);
+        set_bool("_canShowBanner", !enabled);
+        set_bool("_showInterstitialInLoop", !enabled);
+        if (enabled) {
+            set_float("_interstitialRemainTime", 999999.0f);
+            set_float("_interstitialInterval", 999999.0f);
+        }
+    }
+
+    if (!quiet) {
+        last_message_ = enabled ? "Forced Ads Blocked" : "Ads Restored";
+    }
+    return true;
 }
 
 bool Il2CppBridge::set_gm_open(bool enabled) {
@@ -357,7 +480,6 @@ bool Il2CppBridge::set_gm_open(bool enabled) {
     void* params[1] = {&val};
     invoke(m, inst, params);
 
-    // Refresh MainForm GM button visibility
     if (cls_main_form_ && cls_unity_obj_ && fn_class_get_type_ && fn_type_get_object_ && fn_array_length_) {
         const MethodInfo* find_objs = find_method_any_arity(cls_unity_obj_, "FindObjectsOfType", 1);
         const Il2CppType* t = fn_class_get_type_(cls_main_form_);

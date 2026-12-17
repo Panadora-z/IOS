@@ -32,6 +32,8 @@
 @property (nonatomic, strong) UIButton *pillButton;
 @property (nonatomic, strong) UIView *panelView;
 @property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) NSTimer *adGuardTimer;
+@property (nonatomic, assign) BOOL blockAdsEnabled;
 @end
 
 @implementation KunMenuController
@@ -102,9 +104,9 @@
     [self.pillButton addGestureRecognizer:pan];
     [root addSubview:self.pillButton];
 
-    CGFloat pw = MIN(310.0, bounds.size.width - 32.0);
-    CGFloat ph = 414.0;
-    self.panelView = [[UIView alloc] initWithFrame:CGRectMake((bounds.size.width - pw) * 0.5, 114.0, pw, ph)];
+    CGFloat pw = MIN(316.0, bounds.size.width - 32.0);
+    CGFloat ph = 492.0;
+    self.panelView = [[UIView alloc] initWithFrame:CGRectMake((bounds.size.width - pw) * 0.5, 96.0, pw, ph)];
     self.panelView.backgroundColor = [UIColor colorWithRed:0.07 green:0.09 blue:0.14 alpha:0.95];
     self.panelView.layer.cornerRadius = 12.0;
     self.panelView.layer.borderWidth = 1.3;
@@ -142,14 +144,20 @@
     [self.panelView addSubview:[self makeButton:@"+50K Diamond" frame:CGRectMake(22 + halfW, y, halfW, 34) action:@selector(onAddDia50k)]];
     y += 42.0;
 
+    [self.panelView addSubview:[self makeButton:@"+1 Level" frame:CGRectMake(14, y, halfW, 34) action:@selector(onLevelUp)]];
+    [self.panelView addSubview:[self makeButton:@"+1000 EXP" frame:CGRectMake(22 + halfW, y, halfW, 34) action:@selector(onAddExp1k)]];
+    y += 42.0;
+
     [self.panelView addSubview:[self makeButton:@"Open Native GMForm (Dev Menu)" frame:CGRectMake(14, y, pw - 28, 34) action:@selector(onOpenNativeGM)]];
     y += 44.0;
 
-    [self addSwitchRow:@"Show GM Button" y:y action:@selector(onToggleGM:)];
+    [self addSwitchRow:@"Skip Forced Ads" y:y defaultOn:YES action:@selector(onToggleBlockAds:)];
     y += 38.0;
-    [self addSwitchRow:@"Auto Stock" y:y action:@selector(onToggleAutoStock:)];
+    [self addSwitchRow:@"Show GM Button" y:y defaultOn:NO action:@selector(onToggleGM:)];
     y += 38.0;
-    [self addSwitchRow:@"Use Vehicle" y:y action:@selector(onToggleVehicle:)];
+    [self addSwitchRow:@"Auto Stock" y:y defaultOn:NO action:@selector(onToggleAutoStock:)];
+    y += 38.0;
+    [self addSwitchRow:@"Use Vehicle" y:y defaultOn:NO action:@selector(onToggleVehicle:)];
     y += 44.0;
 
     UILabel *spdLbl = [[UILabel alloc] initWithFrame:CGRectMake(14, y, 90, 28)];
@@ -168,6 +176,15 @@
     self.overlayWindow.pillView = self.pillButton;
     self.overlayWindow.panelView = self.panelView;
 
+    // Enable forced interstitial skip by default
+    self.blockAdsEnabled = YES;
+    mysupermarket::Il2CppBridge::shared().set_block_ads(true);
+    self.adGuardTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
+                                                         target:self
+                                                       selector:@selector(onAdGuardTick)
+                                                       userInfo:nil
+                                                        repeats:YES];
+
     [self refreshStatus];
 }
 
@@ -185,7 +202,7 @@
     return btn;
 }
 
-- (void)addSwitchRow:(NSString *)label y:(CGFloat)y action:(SEL)sel {
+- (void)addSwitchRow:(NSString *)label y:(CGFloat)y defaultOn:(BOOL)defaultOn action:(SEL)sel {
     CGFloat pw = self.panelView.bounds.size.width;
     UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectMake(14, y, pw - 84, 30)];
     lbl.text = label;
@@ -195,6 +212,7 @@
 
     UISwitch *sw = [[UISwitch alloc] init];
     sw.frame = CGRectMake(pw - 64, y, 51, 31);
+    sw.on = defaultOn;
     sw.onTintColor = [UIColor colorWithRed:0.16 green:0.78 blue:0.65 alpha:1.0];
     [sw addTarget:self action:sel forControlEvents:UIControlEventValueChanged];
     [self.panelView addSubview:sw];
@@ -202,10 +220,17 @@
 
 - (void)refreshStatus {
     auto st = mysupermarket::Il2CppBridge::shared().status();
-    self.statusLabel.text = [NSString stringWithFormat:@"Cash:%d  Dia:%d\n%s",
+    self.statusLabel.text = [NSString stringWithFormat:@"Lv:%d  Cash:%d  Dia:%d\n%s",
+                             st.current_level,
                              st.current_money,
                              st.current_diamond,
                              st.last_message.c_str()];
+}
+
+- (void)onAdGuardTick {
+    if (self.blockAdsEnabled) {
+        mysupermarket::Il2CppBridge::shared().set_block_ads(true, true);
+    }
 }
 
 - (void)onToggleMenu {
@@ -245,9 +270,25 @@
     [self refreshStatus];
 }
 
+- (void)onLevelUp {
+    mysupermarket::Il2CppBridge::shared().level_up();
+    [self refreshStatus];
+}
+
+- (void)onAddExp1k {
+    mysupermarket::Il2CppBridge::shared().add_exp(1000);
+    [self refreshStatus];
+}
+
 - (void)onOpenNativeGM {
     mysupermarket::Il2CppBridge::shared().open_native_gm();
     self.panelView.hidden = YES;
+}
+
+- (void)onToggleBlockAds:(UISwitch *)sw {
+    self.blockAdsEnabled = sw.isOn;
+    mysupermarket::Il2CppBridge::shared().set_block_ads(sw.isOn);
+    [self refreshStatus];
 }
 
 - (void)onToggleGM:(UISwitch *)sw {
