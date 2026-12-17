@@ -1,0 +1,55 @@
+# mysupermarket_ios/.github/workflows/build_ipa.yml
+name: Build MySupermarket iOS Mod
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Direct URL to decrypted MySupermarket 1.6.3 IPA (optional; leave blank to build dylib only)"
+        required: false
+        default: ""
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile mysupermarket_cheat.dylib (arm64 iOS)
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p out
+          xcrun --sdk iphoneos clang++ -arch arm64 -isysroot "$SDK_PATH" \
+            -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -std=c++17 -O2 -Wall \
+            -Isrc \
+            -install_name "@executable_path/Frameworks/mysupermarket_cheat.dylib" \
+            -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
+            src/entry.mm \
+            src/il2cpp_bridge.mm \
+            src/menu_ui.mm \
+            -o out/mysupermarket_cheat.dylib
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysupermarket_cheat_dylib
+          path: out/mysupermarket_cheat.dylib
+
+      - name: Build insert_dylib and patch IPA
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.ipa_url != '' }}
+        run: |
+          git clone --depth 1 https://github.com/tyilo/insert_dylib.git /tmp/insert_dylib
+          clang -O2 /tmp/insert_dylib/insert_dylib/main.c -o /tmp/insert_dylib_bin
+          sudo mv /tmp/insert_dylib_bin /usr/local/bin/insert_dylib
+          curl -fL "${{ inputs.ipa_url }}" -o out/input.ipa
+          chmod +x scripts/patch_ipa.sh
+          ./scripts/patch_ipa.sh out/input.ipa out/mysupermarket_cheat.dylib out/MySupermarket_1.6.3_mod.ipa
+
+      - name: Upload patched IPA artifact
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.ipa_url != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: MySupermarket_1.6.3_mod_ipa
+          path: out/MySupermarket_1.6.3_mod.ipa
