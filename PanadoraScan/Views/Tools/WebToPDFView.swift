@@ -97,7 +97,7 @@ struct WebToPDFView: View {
     private func captureWebToLibrary(asLongImage: Bool) {
         Task {
             do {
-                let pdfData = try await webView.createPDF()
+                let pdfData = try await webView.pdf()
                 let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("Web_\(UUID().uuidString).pdf")
                 try pdfData.write(to: tempURL, options: [.atomic])
                 defer { try? FileManager.default.removeItem(at: tempURL) }
