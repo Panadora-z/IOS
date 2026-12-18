@@ -27,7 +27,7 @@ enum CameraCaptureMode: String, CaseIterable, Identifiable {
         switch self {
         case .document: return "doc.viewfinder"
         case .idCard: return "person.text.rectangle"
-        case .book: return "book.pages"
+        case .book: return "book"
         case .ocr: return "text.viewfinder"
         case .idPhoto: return "person.crop.rectangle"
         case .whiteboard: return "rectangle.on.rectangle"

@@ -8,23 +8,38 @@ struct CamScannerCameraView: View {
     @EnvironmentObject private var store: DocumentStore
     @Environment(\.dismiss) private var dismiss
 
+    private enum CameraSheet: Identifiable {
+        case crop(UIImage, UUID)
+        case autoScanner
+        case ocrResult(text: String, baseImage: UIImage, filter: ScanFilterType)
+        case share(URL)
+
+        var id: String {
+            switch self {
+            case .crop(_, let token): return "crop_\(token.uuidString)"
+            case .autoScanner: return "autoScanner"
+            case .ocrResult: return "ocrResult"
+            case .share(let u): return "share_\(u.absoluteString)"
+            }
+        }
+    }
+
     @State private var currentMode: CameraCaptureMode
     @State private var isBatchMode: Bool = false
     @State private var showGrid: Bool = true
     @State private var flashMode: AVCaptureDevice.FlashMode = .auto
     @State private var detectedQuad: DocumentQuad?
     @State private var batchImages: [UIImage] = []
-    @State private var pendingCropImage: UIImage?
+    @State private var activeSheet: CameraSheet?
     @State private var triggerCaptureToken: Int = 0
     @State private var cameraError: String?
 
     @State private var watermarkNote: String = ""
-    @State private var showAppleAutoScanner = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
 
-    // OCR quick output
-    @State private var ocrSheetText: String?
     @State private var isRunningOCR = false
+    @State private var isSavingBatch = false
+    @State private var ocrCopied = false
 
     private let cameraModes: [CameraCaptureMode] = [
         .document, .book, .ocr, .whiteboard, .watermark
@@ -67,7 +82,6 @@ struct CamScannerCameraView: View {
                     }
 
                     if currentMode == .book {
-                        // Đường chia giữa sách đôi
                         Rectangle()
                             .fill(Color.yellow.opacity(0.85))
                             .frame(width: 2)
@@ -96,6 +110,12 @@ struct CamScannerCameraView: View {
                             .padding(16)
                             .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 14))
                     }
+
+                    if isSavingBatch {
+                        ProgressView("Đang xử lý \(batchImages.count) trang...")
+                            .padding(16)
+                            .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    }
                 }
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .clipped()
@@ -116,64 +136,103 @@ struct CamScannerCameraView: View {
                 shutterDock
             }
         }
-        .sheet(isPresented: .init(
-            get: { pendingCropImage != nil },
-            set: { if !$0 { pendingCropImage = nil } }
-        )) {
-            if let img = pendingCropImage {
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .crop(let img, _):
                 PerspectiveCropView(
                     sourceImage: img,
                     initialFilter: defaultFilterForMode(currentMode),
                     confirmButtonTitle: currentMode == .ocr ? "Trích OCR" : "Lưu tài liệu",
-                    onCancel: { pendingCropImage = nil },
-                    onConfirm: { cropped, usedFilter in
-                        pendingCropImage = nil
-                        finalizeSinglePage(cropped, filter: usedFilter)
+                    onCancel: { activeSheet = nil },
+                    onConfirm: { croppedBase, usedFilter in
+                        activeSheet = nil
+                        finalizeSinglePage(croppedBase, filter: usedFilter)
                     }
                 )
-            }
-        }
-        .sheet(isPresented: $showAppleAutoScanner) {
-            DocumentScannerView(
-                onScanComplete: { images in
-                    showAppleAutoScanner = false
-                    if !images.isEmpty {
-                        store.createDocument(images: images, filter: defaultFilterForMode(currentMode))
-                        dismiss()
+            case .autoScanner:
+                DocumentScannerView(
+                    onScanComplete: { images in
+                        activeSheet = nil
+                        if !images.isEmpty {
+                            store.createDocument(images: images, filter: defaultFilterForMode(currentMode))
+                            dismiss()
+                        }
+                    },
+                    onCancel: { activeSheet = nil },
+                    onFailure: { err in
+                        activeSheet = nil
+                        cameraError = err.localizedDescription
                     }
-                },
-                onCancel: { showAppleAutoScanner = false },
-                onFailure: { err in
-                    showAppleAutoScanner = false
-                    cameraError = err.localizedDescription
-                }
-            )
-        }
-        .sheet(isPresented: .init(
-            get: { ocrSheetText != nil },
-            set: { if !$0 { ocrSheetText = nil } }
-        )) {
-            if let text = ocrSheetText {
+                )
+            case .ocrResult(let text, let baseImage, let filter):
                 NavigationStack {
-                    ScrollView {
-                        Text(text.isEmpty ? "Không nhận diện được chữ." : text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding()
-                            .textSelection(.enabled)
+                    VStack(spacing: 12) {
+                        ScrollView {
+                            Text(text.isEmpty ? "Không nhận diện được chữ." : text)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
+                                .textSelection(.enabled)
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                UIPasteboard.general.string = text
+                                ocrCopied = true
+                            } label: {
+                                Label(ocrCopied ? "Đã chép" : "Sao chép", systemImage: "doc.on.doc")
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(text.isEmpty)
+
+                            Button {
+                                let filtered = ImageProcessor.process(baseImage, filter: filter, rotationDegrees: 0)
+                                if let url = try? DocumentExportService.exportWordDOCX(title: "OCR_Camera", pages: [(text: text, image: filtered)]) {
+                                    activeSheet = .share(url)
+                                }
+                            } label: {
+                                Label("Word", systemImage: "doc.richtext")
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(text.isEmpty)
+
+                            Button {
+                                let doc = store.createDocument(
+                                    title: "Tài liệu OCR",
+                                    images: [baseImage],
+                                    filter: filter,
+                                    runOCRInBackground: false
+                                )
+                                if let first = doc.pages.first {
+                                    store.updatePageOCR(documentId: doc.id, pageId: first.id, text: text)
+                                }
+                                activeSheet = nil
+                                dismiss()
+                            } label: {
+                                Label("Lưu bộ", systemImage: "square.and.arrow.down")
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding([.horizontal, .bottom])
                     }
                     .navigationTitle("Kết quả OCR nhanh")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Đóng") { ocrSheetText = nil }
-                        }
-                        ToolbarItem(placement: .primaryAction) {
-                            Button("Sao chép") {
-                                UIPasteboard.general.string = text
-                            }
+                            Button("Đóng") { activeSheet = nil }
                         }
                     }
                 }
+            case .share(let url):
+                ShareSheet(items: [url])
             }
         }
         .onChange(of: selectedPhotos) { items in
@@ -188,7 +247,7 @@ struct CamScannerCameraView: View {
                 }
                 selectedPhotos = []
                 if imgs.count == 1 {
-                    pendingCropImage = imgs[0]
+                    activeSheet = .crop(imgs[0], UUID())
                 } else if !imgs.isEmpty {
                     store.createDocument(images: imgs, filter: defaultFilterForMode(currentMode))
                     dismiss()
@@ -227,7 +286,7 @@ struct CamScannerCameraView: View {
 
             if VNDocumentCameraViewController.isSupported {
                 Button {
-                    showAppleAutoScanner = true
+                    activeSheet = .autoScanner
                 } label: {
                     Label("Auto Scan", systemImage: "sparkles")
                         .font(.caption.weight(.semibold))
@@ -274,7 +333,6 @@ struct CamScannerCameraView: View {
 
     private var shutterDock: some View {
         HStack {
-            // Trái: chọn ảnh hoặc preview batch
             if batchImages.isEmpty {
                 PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 20, matching: .images) {
                     VStack(spacing: 4) {
@@ -307,7 +365,6 @@ struct CamScannerCameraView: View {
 
             Spacer()
 
-            // Giữa: Nút chụp đặc trưng CamScanner
             Button {
                 triggerCaptureToken += 1
             } label: {
@@ -320,10 +377,10 @@ struct CamScannerCameraView: View {
                         .frame(width: 58, height: 58)
                 }
             }
+            .disabled(isSavingBatch || isRunningOCR)
 
             Spacer()
 
-            // Phải: Chế độ hàng loạt / Nút Xong
             if !batchImages.isEmpty {
                 Button {
                     saveBatchImages()
@@ -338,6 +395,7 @@ struct CamScannerCameraView: View {
                         .foregroundStyle(.white)
                 }
                 .frame(minWidth: 76)
+                .disabled(isSavingBatch)
             } else {
                 Button {
                     isBatchMode.toggle()
@@ -437,38 +495,43 @@ struct CamScannerCameraView: View {
         if isBatchMode {
             batchImages.append(image)
         } else {
-            pendingCropImage = image
+            activeSheet = .crop(image, UUID())
         }
     }
 
-    private func finalizeSinglePage(_ image: UIImage, filter: ScanFilterType) {
+    private func finalizeSinglePage(_ croppedBase: UIImage, filter: ScanFilterType) {
         if currentMode == .ocr {
             isRunningOCR = true
+            ocrCopied = false
             let lang = store.settings.defaultOCRLanguage
+            let filtered = ImageProcessor.process(croppedBase, filter: filter, rotationDegrees: 0)
             Task {
-                let text = await OCRService.recognizeText(in: image, language: lang)
+                let text = await OCRService.recognizeText(in: filtered, language: lang)
                 isRunningOCR = false
-                ocrSheetText = text
+                activeSheet = .ocrResult(text: text, baseImage: croppedBase, filter: filter)
             }
             return
         }
 
         if currentMode == .book {
-            let halves = ImageProcessor.splitBookSpread(image)
-            store.createDocument(title: "Sách quét 2 trang", tags: ["Sách"], images: halves, filter: .original)
+            let halves = ImageProcessor.splitBookSpread(croppedBase)
+            store.createDocument(title: "Sách quét 2 trang", tags: ["Sách"], images: halves, filter: filter)
             dismiss()
             return
         }
 
-        store.createDocument(images: [image], filter: .original)
+        store.createDocument(images: [croppedBase], filter: filter)
         dismiss()
     }
 
     private func saveBatchImages() {
+        guard !isSavingBatch, !batchImages.isEmpty else { return }
+        isSavingBatch = true
+        let snapshot = batchImages
         let filter = defaultFilterForMode(currentMode)
         Task {
             var processed: [UIImage] = []
-            for raw in batchImages {
+            for raw in snapshot {
                 let working: UIImage
                 if let detected = await ImageProcessor.detectDocumentQuad(in: raw) {
                     working = ImageProcessor.perspectiveCrop(raw, quad: detected)
@@ -482,6 +545,7 @@ struct CamScannerCameraView: View {
                 }
             }
             store.createDocument(images: processed, filter: filter)
+            isSavingBatch = false
             dismiss()
         }
     }
@@ -551,7 +615,11 @@ private struct ScannerCameraPreview: UIViewControllerRepresentable {
                 req.minimumSize = 0.22
                 req.maximumObservations = 1
 
-                let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
+                let bufW = CVPixelBufferGetWidth(pixelBuffer)
+                let bufH = CVPixelBufferGetHeight(pixelBuffer)
+                let orient: CGImagePropertyOrientation = (bufW > bufH) ? .right : .up
+
+                let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orient, options: [:])
                 try? handler.perform([req])
                 let obs = (req.results)?.first
                 let quad: DocumentQuad? = obs.map {

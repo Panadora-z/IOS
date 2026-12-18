@@ -1,3 +1,4 @@
+import Photos
 import PhotosUI
 import SwiftUI
 import VisionKit
@@ -8,31 +9,56 @@ struct PageEditorView: View {
 
     let documentId: UUID
 
+    private enum EditorSheet: Identifiable {
+        case ocr(ScanPage)
+        case exportPDF
+        case crop(ScanPage, UIImage)
+        case markup(ScanPage, UIImage)
+        case signaturePicker
+        case newSignature
+        case appendScanner
+        case reorder
+        case share([Any], UUID)
+
+        var id: String {
+            switch self {
+            case .ocr(let p): return "ocr_\(p.id.uuidString)"
+            case .exportPDF: return "exportPDF"
+            case .crop(let p, _): return "crop_\(p.id.uuidString)"
+            case .markup(let p, _): return "markup_\(p.id.uuidString)"
+            case .signaturePicker: return "signaturePicker"
+            case .newSignature: return "newSignature"
+            case .appendScanner: return "appendScanner"
+            case .reorder: return "reorder"
+            case .share(_, let token): return "share_\(token.uuidString)"
+            }
+        }
+    }
+
     @State private var selectedPageIndex: Int = 0
-    @State private var showOCRSheet = false
-    @State private var showExportPDFSheet = false
-    @State private var showSignaturePicker = false
-    @State private var showNewSignatureCanvas = false
-    @State private var showAppendScanner = false
-    @State private var showReorderSheet = false
-    @State private var showPerspectiveCrop = false
-    @State private var showMarkupEditor = false
+    @State private var activeSheet: EditorSheet?
     @State private var appendPhotoItems: [PhotosPickerItem] = []
 
     // Placing signature overlay state
     @State private var placingSignature: UIImage?
-    @State private var sigOffset: CGSize = .zero
+    @State private var sigSavedOffset: CGSize = .zero
+    @State private var sigActiveDrag: CGSize = .zero
     @State private var sigWidthFraction: CGFloat = 0.34
     @State private var previewImageBoxSize: CGSize = CGSize(width: 320, height: 440)
 
-    // Share / status alerts
-    @State private var shareURL: URL?
-    @State private var shareItems: [Any] = []
+    // Status & confirmation alerts
     @State private var isConverting = false
     @State private var showDeleteDocConfirm = false
     @State private var showRenameAlert = false
     @State private var renameText = ""
     @State private var alertMessage: String?
+
+    private var totalSigOffset: CGSize {
+        CGSize(
+            width: sigSavedOffset.width + sigActiveDrag.width,
+            height: sigSavedOffset.height + sigActiveDrag.height
+        )
+    }
 
     private var document: ScanDocument? {
         store.documents.first(where: { $0.id == documentId })
@@ -49,14 +75,7 @@ struct PageEditorView: View {
             if let doc = document {
                 VStack(spacing: 0) {
                     if doc.pages.isEmpty {
-                        VStack(spacing: 12) {
-                            Image(systemName: "doc.text.magnifyingglass")
-                                .font(.system(size: 48))
-                                .foregroundStyle(.secondary)
-                            Text("Tài liệu chưa có trang nào")
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        emptyDocumentView
                     } else {
                         pagePreviewArea(doc: doc)
                         if placingSignature != nil {
@@ -82,14 +101,14 @@ struct PageEditorView: View {
                         Menu {
                             if VNDocumentCameraViewController.isSupported {
                                 Button {
-                                    showAppendScanner = true
+                                    activeSheet = .appendScanner
                                 } label: {
                                     Label("Quét thêm trang", systemImage: "camera")
                                 }
                             }
 
                             Button {
-                                showReorderSheet = true
+                                activeSheet = .reorder
                             } label: {
                                 Label("Sắp xếp / Xóa trang", systemImage: "square.grid.2x2")
                             }
@@ -107,60 +126,62 @@ struct PageEditorView: View {
                                 Label(doc.isPinned ? "Bỏ ghim" : "Ghim lên đầu", systemImage: doc.isPinned ? "pin.slash" : "pin")
                             }
 
-                            Button {
-                                runOCRAllPages(doc: doc)
-                            } label: {
-                                Label("OCR toàn bộ tài liệu", systemImage: "text.viewfinder")
-                            }
+                            if !doc.pages.isEmpty {
+                                Button {
+                                    runOCRAllPages(doc: doc)
+                                } label: {
+                                    Label("OCR toàn bộ tài liệu", systemImage: "text.viewfinder")
+                                }
 
-                            Divider()
+                                Divider()
 
-                            Button {
-                                showExportPDFSheet = true
-                            } label: {
-                                Label("Xuất PDF (Nén / Mật khẩu)", systemImage: "doc.richtext")
-                            }
+                                Button {
+                                    activeSheet = .exportPDF
+                                } label: {
+                                    Label("Xuất PDF (Nén / Mật khẩu)", systemImage: "doc.richtext")
+                                }
 
-                            Button {
-                                exportToWord(doc: doc)
-                            } label: {
-                                Label("Xuất sang Word (.docx)", systemImage: "doc.text")
-                            }
+                                Button {
+                                    exportToWord(doc: doc)
+                                } label: {
+                                    Label("Xuất sang Word (.docx)", systemImage: "doc.text")
+                                }
 
-                            Button {
-                                exportToExcel(doc: doc)
-                            } label: {
-                                Label("Xuất bảng Excel (.xlsx)", systemImage: "tablecells")
-                            }
+                                Button {
+                                    exportToExcel(doc: doc)
+                                } label: {
+                                    Label("Xuất bảng Excel (.xlsx)", systemImage: "tablecells")
+                                }
 
-                            Button {
-                                exportToMarkdown(doc: doc)
-                            } label: {
-                                Label("Xuất Markdown (.md)", systemImage: "doc.plaintext")
-                            }
+                                Button {
+                                    exportToMarkdown(doc: doc)
+                                } label: {
+                                    Label("Xuất Markdown (.md)", systemImage: "doc.plaintext")
+                                }
 
-                            Button {
-                                exportAllImages(doc: doc)
-                            } label: {
-                                Label("Xuất từng trang ra Ảnh", systemImage: "photo.stack")
-                            }
+                                Button {
+                                    exportAllImages(doc: doc)
+                                } label: {
+                                    Label("Xuất từng trang ra Ảnh", systemImage: "photo.stack")
+                                }
 
-                            Button {
-                                exportLongImage(doc: doc)
-                            } label: {
-                                Label("Xuất 1 ảnh dài", systemImage: "rectangle.split.1x2")
-                            }
+                                Button {
+                                    exportLongImage(doc: doc)
+                                } label: {
+                                    Label("Xuất 1 ảnh dài", systemImage: "rectangle.split.1x2")
+                                }
 
-                            Button {
-                                printViaAirPrint(doc: doc)
-                            } label: {
-                                Label("In tài liệu (AirPrint)", systemImage: "printer")
-                            }
+                                Button {
+                                    printViaAirPrint(doc: doc)
+                                } label: {
+                                    Label("In tài liệu (AirPrint)", systemImage: "printer")
+                                }
 
-                            Button {
-                                saveCurrentPageToPhotos()
-                            } label: {
-                                Label("Lưu trang vào Ảnh", systemImage: "square.and.arrow.down")
+                                Button {
+                                    saveCurrentPageToPhotos()
+                                } label: {
+                                    Label("Lưu trang vào Ảnh", systemImage: "square.and.arrow.down")
+                                }
                             }
 
                             Divider()
@@ -174,88 +195,75 @@ struct PageEditorView: View {
                             Image(systemName: "ellipsis.circle")
                         }
 
-                        Button {
-                            showExportPDFSheet = true
-                        } label: {
-                            Label("Xuất PDF", systemImage: "square.and.arrow.up")
+                        if !doc.pages.isEmpty {
+                            Button {
+                                activeSheet = .exportPDF
+                            } label: {
+                                Label("Xuất PDF", systemImage: "square.and.arrow.up")
+                            }
                         }
                     }
                 }
-                .sheet(isPresented: $showOCRSheet) {
-                    if let page = currentPage {
+                .sheet(item: $activeSheet) { sheet in
+                    switch sheet {
+                    case .ocr(let page):
                         OCRDetailSheet(documentId: doc.id, page: page)
-                    }
-                }
-                .sheet(isPresented: $showExportPDFSheet) {
-                    ExportPDFSheet(document: doc) { url in
-                        shareURL = url
-                    }
-                }
-                .sheet(isPresented: $showPerspectiveCrop) {
-                    if let page = currentPage,
-                       let orig = store.pageOriginalImage(for: page) ?? store.pageProcessedImage(for: page) {
+                    case .exportPDF:
+                        ExportPDFSheet(document: doc) { url in
+                            activeSheet = .share([url], UUID())
+                        }
+                    case .crop(let page, let orig):
                         PerspectiveCropView(
                             sourceImage: orig,
                             initialFilter: page.filter,
-                            confirmButtonTitle: "Áp dụng"
-                        ) {
-                            showPerspectiveCrop = false
-                        } onConfirm: { updated, _ in
-                            store.replaceProcessedPage(documentId: doc.id, pageId: page.id, image: updated)
-                            showPerspectiveCrop = false
-                        }
-                    }
-                }
-                .sheet(isPresented: $showMarkupEditor) {
-                    if let page = currentPage, let base = store.pageProcessedImage(for: page) {
+                            confirmButtonTitle: "Áp dụng",
+                            onCancel: {
+                                activeSheet = nil
+                            },
+                            onConfirm: { croppedBase, usedFilter in
+                                store.applyCroppedPage(
+                                    documentId: doc.id,
+                                    pageId: page.id,
+                                    croppedBaseImage: croppedBase,
+                                    filter: usedFilter
+                                )
+                                activeSheet = nil
+                            }
+                        )
+                    case .markup(let page, let base):
                         PageMarkupView(baseImage: base) { rendered in
                             store.replaceProcessedPage(documentId: doc.id, pageId: page.id, image: rendered)
                         }
-                    }
-                }
-                .sheet(isPresented: $showSignaturePicker) {
-                    SignaturePickerSheet(
-                        onPick: { image in
-                            placingSignature = image
-                            sigOffset = .zero
-                            sigWidthFraction = 0.34
-                        },
-                        onCreateNew: {
-                            showNewSignatureCanvas = true
+                    case .signaturePicker:
+                        SignaturePickerSheet(
+                            onPick: { image in
+                                startPlacingSignature(image)
+                                activeSheet = nil
+                            },
+                            onCreateNew: {
+                                activeSheet = .newSignature
+                            }
+                        )
+                    case .newSignature:
+                        SignatureCanvasView { img in
+                            startPlacingSignature(img)
                         }
-                    )
-                }
-                .sheet(isPresented: $showNewSignatureCanvas) {
-                    SignatureCanvasView { img in
-                        placingSignature = img
-                        sigOffset = .zero
-                        sigWidthFraction = 0.34
-                    }
-                }
-                .sheet(isPresented: $showAppendScanner) {
-                    DocumentScannerView(
-                        onScanComplete: { images in
-                            showAppendScanner = false
-                            store.appendPages(to: doc.id, images: images)
-                        },
-                        onCancel: { showAppendScanner = false },
-                        onFailure: { err in
-                            showAppendScanner = false
-                            alertMessage = err.localizedDescription
-                        }
-                    )
-                }
-                .sheet(isPresented: $showReorderSheet) {
-                    PageReorderSheet(documentId: doc.id)
-                }
-                .sheet(isPresented: .init(
-                    get: { shareURL != nil || !shareItems.isEmpty },
-                    set: { if !$0 { shareURL = nil; shareItems = [] } }
-                )) {
-                    if !shareItems.isEmpty {
-                        ShareSheet(items: shareItems)
-                    } else if let shareURL {
-                        ShareSheet(items: [shareURL])
+                    case .appendScanner:
+                        DocumentScannerView(
+                            onScanComplete: { images in
+                                activeSheet = nil
+                                store.appendPages(to: doc.id, images: images)
+                            },
+                            onCancel: { activeSheet = nil },
+                            onFailure: { err in
+                                activeSheet = nil
+                                alertMessage = err.localizedDescription
+                            }
+                        )
+                    case .reorder:
+                        PageReorderSheet(documentId: doc.id)
+                    case .share(let items, _):
+                        ShareSheet(items: items)
                     }
                 }
                 .onChange(of: appendPhotoItems) { items in
@@ -306,6 +314,55 @@ struct PageEditorView: View {
         }
     }
 
+    private var emptyDocumentView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "doc.text.magnifyingglass")
+                .font(.system(size: 52))
+                .foregroundStyle(CSTheme.teal.opacity(0.85))
+            Text("Tài liệu chưa có trang nào")
+                .font(.headline)
+            Text("Thêm ảnh hoặc quét trang mới, hoặc xóa tài liệu rỗng này.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+
+            VStack(spacing: 10) {
+                if VNDocumentCameraViewController.isSupported {
+                    Button {
+                        activeSheet = .appendScanner
+                    } label: {
+                        Label("Quét thêm trang", systemImage: "camera.fill")
+                            .frame(maxWidth: 240)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+
+                PhotosPicker(selection: $appendPhotoItems, maxSelectionCount: 15, matching: .images) {
+                    Label("Chọn ảnh từ Thư viện", systemImage: "photo.on.rectangle")
+                        .frame(maxWidth: 240)
+                }
+                .buttonStyle(.bordered)
+
+                Button(role: .destructive) {
+                    showDeleteDocConfirm = true
+                } label: {
+                    Label("Xóa tài liệu này", systemImage: "trash")
+                        .frame(maxWidth: 240)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func startPlacingSignature(_ image: UIImage) {
+        placingSignature = image
+        sigSavedOffset = .zero
+        sigActiveDrag = .zero
+        sigWidthFraction = 0.34
+    }
+
     @ViewBuilder
     private func pagePreviewArea(doc: ScanDocument) -> some View {
         VStack(spacing: 6) {
@@ -318,6 +375,7 @@ struct PageEditorView: View {
                             Image(uiImage: image)
                                 .resizable()
                                 .scaledToFit()
+                                .id("\(page.id.uuidString)_\(page.revision)")
                                 .frame(width: fittedRect.width, height: fittedRect.height)
                                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
                                 .onAppear { previewImageBoxSize = fittedRect.size }
@@ -328,6 +386,7 @@ struct PageEditorView: View {
                             if let sig = placingSignature {
                                 let sigW = fittedRect.width * sigWidthFraction
                                 let sigH = sigW * (sig.size.height / max(1, sig.size.width))
+                                let offset = totalSigOffset
                                 Image(uiImage: sig)
                                     .resizable()
                                     .scaledToFit()
@@ -337,13 +396,18 @@ struct PageEditorView: View {
                                             .stroke(CSTheme.teal, style: StrokeStyle(lineWidth: 1.5, dash: [4]))
                                     )
                                     .position(
-                                        x: geo.size.width / 2 + sigOffset.width,
-                                        y: geo.size.height / 2 + sigOffset.height
+                                        x: geo.size.width / 2 + offset.width,
+                                        y: geo.size.height / 2 + offset.height
                                     )
                                     .gesture(
                                         DragGesture()
                                             .onChanged { value in
-                                                sigOffset = value.translation
+                                                sigActiveDrag = value.translation
+                                            }
+                                            .onEnded { value in
+                                                sigSavedOffset.width += value.translation.width
+                                                sigSavedOffset.height += value.translation.height
+                                                sigActiveDrag = .zero
                                             }
                                     )
                             }
@@ -367,6 +431,7 @@ struct PageEditorView: View {
                                         Image(uiImage: img)
                                             .resizable()
                                             .scaledToFill()
+                                            .id("thumb_\(page.id.uuidString)_\(page.revision)")
                                             .frame(width: 48, height: 64)
                                             .clipped()
                                     } else {
@@ -430,7 +495,10 @@ struct PageEditorView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 18) {
                 toolbarAction(icon: "crop", title: "Cắt góc") {
-                    showPerspectiveCrop = true
+                    if let page = currentPage,
+                       let orig = store.pageOriginalImage(for: page) ?? store.pageProcessedImage(for: page) {
+                        activeSheet = .crop(page, orig)
+                    }
                 }
 
                 toolbarAction(icon: "rotate.right", title: "Xoay") {
@@ -444,15 +512,19 @@ struct PageEditorView: View {
                 }
 
                 toolbarAction(icon: "eraser.fill", title: "Xóa/Mộc") {
-                    showMarkupEditor = true
+                    if let page = currentPage, let base = store.pageProcessedImage(for: page) {
+                        activeSheet = .markup(page, base)
+                    }
                 }
 
                 toolbarAction(icon: "text.viewfinder", title: "OCR chữ") {
-                    showOCRSheet = true
+                    if let page = currentPage {
+                        activeSheet = .ocr(page)
+                    }
                 }
 
                 toolbarAction(icon: "signature", title: "Chữ ký") {
-                    showSignaturePicker = true
+                    activeSheet = .signaturePicker
                 }
 
                 PhotosPicker(selection: $appendPhotoItems, maxSelectionCount: 15, matching: .images) {
@@ -552,8 +624,9 @@ struct PageEditorView: View {
 
         let boxW = max(1, previewImageBoxSize.width)
         let boxH = max(1, previewImageBoxSize.height)
-        let normCenterX = 0.5 + (sigOffset.width / boxW)
-        let normCenterY = 0.5 + (sigOffset.height / boxH)
+        let offset = totalSigOffset
+        let normCenterX = 0.5 + (offset.width / boxW)
+        let normCenterY = 0.5 + (offset.height / boxH)
         let frame = CGRect(
             x: max(0, min(1 - sigWFrac, normCenterX - sigWFrac / 2)),
             y: max(0, min(1 - sigHFrac, normCenterY - sigHFrac / 2)),
@@ -591,7 +664,8 @@ struct PageEditorView: View {
             }
             isConverting = false
             do {
-                shareURL = try DocumentExportService.exportMarkdown(title: doc.title, pagesText: texts)
+                let url = try DocumentExportService.exportMarkdown(title: doc.title, pagesText: texts)
+                activeSheet = .share([url], UUID())
             } catch {
                 alertMessage = error.localizedDescription
             }
@@ -614,7 +688,8 @@ struct PageEditorView: View {
             }
             isConverting = false
             do {
-                shareURL = try DocumentExportService.exportWordDOCX(title: doc.title, pages: paired)
+                let url = try DocumentExportService.exportWordDOCX(title: doc.title, pages: paired)
+                activeSheet = .share([url], UUID())
             } catch {
                 alertMessage = error.localizedDescription
             }
@@ -622,18 +697,24 @@ struct PageEditorView: View {
     }
 
     private func exportToExcel(doc: ScanDocument) {
-        guard let page = currentPage, let img = store.pageProcessedImage(for: page) else { return }
+        let images = doc.pages.compactMap { store.pageProcessedImage(for: $0) }
+        guard !images.isEmpty else { return }
         isConverting = true
         let lang = store.settings.defaultOCRLanguage
         Task {
-            let rows = await OCRService.recognizeTableRows(in: img, language: lang)
+            var allRows: [[String]] = []
+            for img in images {
+                let rows = await OCRService.recognizeTableRows(in: img, language: lang)
+                allRows.append(contentsOf: rows)
+            }
             isConverting = false
-            guard !rows.isEmpty else {
-                alertMessage = "Không phát hiện được bảng/chữ nào trên trang hiện tại."
+            guard !allRows.isEmpty else {
+                alertMessage = "Không phát hiện được bảng/chữ nào trên tài liệu."
                 return
             }
             do {
-                shareURL = try DocumentExportService.exportExcelXLSX(title: doc.title, rows: rows)
+                let url = try DocumentExportService.exportExcelXLSX(title: doc.title, rows: allRows)
+                activeSheet = .share([url], UUID())
             } catch {
                 alertMessage = error.localizedDescription
             }
@@ -641,19 +722,21 @@ struct PageEditorView: View {
     }
 
     private func exportAllImages(doc: ScanDocument) {
+        let safeTitle = PDFService.sanitizeFilename(doc.title)
         var urls: [URL] = []
         for (idx, p) in doc.pages.enumerated() {
             if let img = store.pageProcessedImage(for: p),
                let data = img.jpegData(compressionQuality: 0.92) {
-                let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_p\(idx + 1).jpg")
-                try? data.write(to: u, options: [.atomic])
-                urls.append(u)
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle)_p\(idx + 1).jpg")
+                if (try? data.write(to: u, options: [.atomic])) != nil {
+                    urls.append(u)
+                }
             }
         }
         if urls.isEmpty {
             alertMessage = "Không có trang nào để xuất ảnh."
         } else {
-            shareItems = urls
+            activeSheet = .share(urls, UUID())
         }
     }
 
@@ -664,9 +747,14 @@ struct PageEditorView: View {
             alertMessage = "Không ghép được ảnh dài."
             return
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_Long.jpg")
-        try? data.write(to: url, options: [.atomic])
-        shareURL = url
+        let safeTitle = PDFService.sanitizeFilename(doc.title)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle)_Long.jpg")
+        do {
+            try data.write(to: url, options: [.atomic])
+            activeSheet = .share([url], UUID())
+        } catch {
+            alertMessage = error.localizedDescription
+        }
     }
 
     private func printViaAirPrint(doc: ScanDocument) {
@@ -686,8 +774,25 @@ struct PageEditorView: View {
 
     private func saveCurrentPageToPhotos() {
         guard let page = currentPage, let image = store.pageProcessedImage(for: page) else { return }
-        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-        alertMessage = "Đã lưu trang hiện tại vào Thư viện ảnh."
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+                Task { @MainActor in
+                    alertMessage = "Chưa cấp quyền Lưu ảnh. Mở Cài đặt iPhone → PanadoraScan → Ảnh để cho phép."
+                }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            }) { success, error in
+                Task { @MainActor in
+                    if success {
+                        alertMessage = "Đã lưu trang hiện tại vào Thư viện ảnh."
+                    } else {
+                        alertMessage = error?.localizedDescription ?? "Không lưu được vào Thư viện ảnh."
+                    }
+                }
+            }
+        }
     }
 
     private func aspectFitRect(imageSize: CGSize, in containerSize: CGSize) -> CGRect {
@@ -925,10 +1030,7 @@ private struct ExportPDFSheet: View {
                 password: password,
                 filename: document.title
             )
-            dismiss()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                onExported(url)
-            }
+            onExported(url)
         } catch {
             errorMsg = error.localizedDescription
         }
@@ -947,10 +1049,7 @@ private struct SignaturePickerSheet: View {
             List {
                 Section {
                     Button {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            onCreateNew()
-                        }
+                        onCreateNew()
                     } label: {
                         Label("Ký chữ ký mới", systemImage: "pencil.tip")
                             .font(.headline)
@@ -963,7 +1062,6 @@ private struct SignaturePickerSheet: View {
                             if let img = store.signatureImage(for: sig) {
                                 Button {
                                     onPick(img)
-                                    dismiss()
                                 } label: {
                                     HStack {
                                         Image(uiImage: img)

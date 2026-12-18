@@ -19,35 +19,38 @@ struct PhotoCounterView: View {
                         let rect = aspectFitRect(imageSize: img.size, in: geo.size)
                         ZStack {
                             Color.black
-                            Image(uiImage: img)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: rect.width, height: rect.height)
-                                .position(x: rect.midX, y: rect.midY)
-                                .contentShape(Rectangle())
-                                .gesture(
-                                    SpatialTapGesture()
-                                        .onEnded { value in
-                                            let nx = (value.location.x - (rect.width * 0)) / max(1, rect.width)
-                                            let ny = value.location.y / max(1, rect.height)
-                                            if (0...1).contains(nx) && (0...1).contains(ny) {
-                                                pins.append(CGPoint(x: nx, y: ny))
-                                            }
-                                        }
-                                )
 
-                            ForEach(Array(pins.enumerated()), id: \.offset) { idx, norm in
-                                Text("\(idx + 1)")
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(.white)
-                                    .frame(width: 24, height: 24)
-                                    .background(CSTheme.teal, in: Circle())
-                                    .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                                    .position(
-                                        x: rect.minX + norm.x * rect.width,
-                                        y: rect.minY + norm.y * rect.height
+                            ZStack {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: rect.width, height: rect.height)
+                                    .contentShape(Rectangle())
+                                    .gesture(
+                                        SpatialTapGesture()
+                                            .onEnded { value in
+                                                let nx = value.location.x / max(1, rect.width)
+                                                let ny = value.location.y / max(1, rect.height)
+                                                if (0...1).contains(nx) && (0...1).contains(ny) {
+                                                    pins.append(CGPoint(x: nx, y: ny))
+                                                }
+                                            }
                                     )
+
+                                ForEach(Array(pins.enumerated()), id: \.offset) { idx, norm in
+                                    Text("\(idx + 1)")
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.white)
+                                        .frame(width: 24, height: 24)
+                                        .background(CSTheme.teal, in: Circle())
+                                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                                        .position(
+                                            x: norm.x * rect.width,
+                                            y: norm.y * rect.height
+                                        )
+                                }
                             }
+                            .frame(width: rect.width, height: rect.height)
                         }
                     }
 

@@ -12,9 +12,20 @@ struct IDPhotoView: View {
     @State private var selectedRatio: IDPhotoSizePreset = .size3x4
     @State private var showSheetPreview = false
     @State private var isProcessing = false
+    private enum ActiveSheet: Identifiable {
+        case camera
+        case share(URL)
+
+        var id: String {
+            switch self {
+            case .camera: return "camera"
+            case .share(let u): return "share_\(u.absoluteString)"
+            }
+        }
+    }
+
     @State private var selectedPhotoItem: PhotosPickerItem?
-    @State private var showCameraPicker = false
-    @State private var shareURL: URL?
+    @State private var activeSheet: ActiveSheet?
 
     var body: some View {
         NavigationStack {
@@ -44,7 +55,7 @@ struct IDPhotoView: View {
                     HStack(spacing: 12) {
                         if UIImagePickerController.isSourceTypeAvailable(.camera) {
                             Button {
-                                showCameraPicker = true
+                                activeSheet = .camera
                             } label: {
                                 Label("Chụp ngay", systemImage: "camera")
                                     .lineLimit(1)
@@ -138,20 +149,19 @@ struct IDPhotoView: View {
             .onChange(of: selectedRatio) { _ in
                 Task { await regenerate() }
             }
-            .sheet(isPresented: $showCameraPicker) {
-                PortraitCameraPicker { img in
-                    showCameraPicker = false
-                    if let img {
-                        sourcePhoto = img
-                        Task { await regenerate() }
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .camera:
+                    PortraitCameraPicker { img in
+                        activeSheet = nil
+                        if let img {
+                            sourcePhoto = img
+                            Task { await regenerate() }
+                        }
                     }
+                case .share(let shareURL):
+                    ShareSheet(items: [shareURL])
                 }
-            }
-            .sheet(isPresented: .init(
-                get: { shareURL != nil },
-                set: { if !$0 { shareURL = nil } }
-            )) {
-                if let shareURL { ShareSheet(items: [shareURL]) }
             }
         }
     }
@@ -179,9 +189,11 @@ struct IDPhotoView: View {
     private func exportImage() {
         guard let target = showSheetPreview ? processedSheet : processedSingle,
               let data = target.jpegData(compressionQuality: 0.95) else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("AnhThe_\(selectedRatio.rawValue).jpg")
-        try? data.write(to: url, options: [.atomic])
-        shareURL = url
+        let safeName = PDFService.sanitizeFilename("AnhThe_\(selectedRatio.rawValue)")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeName).jpg")
+        if (try? data.write(to: url, options: [.atomic])) != nil {
+            activeSheet = .share(url)
+        }
     }
 }
 

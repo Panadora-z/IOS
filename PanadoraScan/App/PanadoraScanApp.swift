@@ -6,6 +6,9 @@ struct PanadoraScanApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isUnlocked = false
     @State private var incomingAlert: String?
+    @State private var pendingLockedURL: URL?
+    @State private var pdfPasswordInput: String = ""
+    @State private var pdfPasswordPromptMessage: String = "Nhập mật khẩu để mở file PDF này."
 
     var body: some Scene {
         WindowGroup {
@@ -19,15 +22,27 @@ struct PanadoraScanApp: App {
                 }
             }
             .onOpenURL { url in
-                Task {
-                    do {
-                        let imported = try await PDFService.importFileAsync(from: url)
-                        store.createDocument(title: imported.title, images: imported.images, filter: .original)
-                        incomingAlert = "Đã nhập '\(imported.title)' (\(imported.images.count) trang) từ Tệp."
-                    } catch {
-                        incomingAlert = error.localizedDescription
+                importIncomingURL(url, password: nil)
+            }
+            .alert("PDF có mật khẩu", isPresented: Binding(
+                get: { pendingLockedURL != nil },
+                set: { if !$0 { pendingLockedURL = nil; pdfPasswordInput = "" } }
+            )) {
+                SecureField("Mật khẩu PDF", text: $pdfPasswordInput)
+                Button("Mở khóa") {
+                    if let url = pendingLockedURL {
+                        let pwd = pdfPasswordInput
+                        pendingLockedURL = nil
+                        pdfPasswordInput = ""
+                        importIncomingURL(url, password: pwd)
                     }
                 }
+                Button("Hủy", role: .cancel) {
+                    pendingLockedURL = nil
+                    pdfPasswordInput = ""
+                }
+            } message: {
+                Text(pdfPasswordPromptMessage)
             }
             .alert("PanadoraScan", isPresented: Binding(
                 get: { incomingAlert != nil },
@@ -73,6 +88,24 @@ struct PanadoraScanApp: App {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThickMaterial)
+    }
+
+    private func importIncomingURL(_ url: URL, password: String?) {
+        Task {
+            do {
+                let imported = try await PDFService.importFileAsync(from: url, password: password)
+                store.createDocument(title: imported.title, images: imported.images, filter: .original)
+                incomingAlert = "Đã nhập '\(imported.title)' (\(imported.images.count) trang) từ Tệp."
+            } catch PDFImportError.passwordRequired {
+                pdfPasswordPromptMessage = "File PDF này đang được khóa mật khẩu. Nhập mật khẩu để nhập."
+                pendingLockedURL = url
+            } catch PDFImportError.wrongPassword {
+                pdfPasswordPromptMessage = "Mật khẩu không đúng. Nhập lại mật khẩu PDF."
+                pendingLockedURL = url
+            } catch {
+                incomingAlert = error.localizedDescription
+            }
+        }
     }
 
     private func unlockApp() {

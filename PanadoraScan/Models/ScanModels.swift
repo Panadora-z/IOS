@@ -34,7 +34,7 @@ enum ScanFilterType: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .original: return "photo"
         case .magicColor: return "wand.and.stars"
-        case .noShadow: return "shadow"
+        case .noShadow: return "sun.min.fill"
         case .lighten: return "sun.max"
         case .blackAndWhite: return "circle.lefthalf.filled"
         case .eco: return "leaf"
@@ -220,6 +220,43 @@ struct ScanPage: Identifiable, Codable, Hashable {
     var rotationDegrees: Int = 0
     var ocrText: String = ""
     var createdAt: Date = Date()
+    var revision: Int = 0
+
+    enum CodingKeys: String, CodingKey {
+        case id, originalFilename, processedFilename, filter, rotationDegrees, ocrText, createdAt, revision
+    }
+
+    init(
+        id: UUID = UUID(),
+        originalFilename: String,
+        processedFilename: String,
+        filter: ScanFilterType = .magicColor,
+        rotationDegrees: Int = 0,
+        ocrText: String = "",
+        createdAt: Date = Date(),
+        revision: Int = 0
+    ) {
+        self.id = id
+        self.originalFilename = originalFilename
+        self.processedFilename = processedFilename
+        self.filter = filter
+        self.rotationDegrees = rotationDegrees
+        self.ocrText = ocrText
+        self.createdAt = createdAt
+        self.revision = revision
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        originalFilename = try c.decode(String.self, forKey: .originalFilename)
+        processedFilename = try c.decode(String.self, forKey: .processedFilename)
+        filter = try c.decodeIfPresent(ScanFilterType.self, forKey: .filter) ?? .magicColor
+        rotationDegrees = try c.decodeIfPresent(Int.self, forKey: .rotationDegrees) ?? 0
+        ocrText = try c.decodeIfPresent(String.self, forKey: .ocrText) ?? ""
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
+    }
 }
 
 struct ScanDocument: Identifiable, Codable, Hashable {

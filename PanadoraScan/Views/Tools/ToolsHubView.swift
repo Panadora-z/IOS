@@ -35,6 +35,9 @@ struct ToolsHubView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
     @State private var alertMessage: String?
+    @State private var pendingLockedPDFURL: URL?
+    @State private var pdfPasswordInput = ""
+    @State private var pdfPasswordMessage = "Nhập mật khẩu để mở file PDF này."
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -52,7 +55,7 @@ struct ToolsHubView: View {
                     ToolTile(title: "Quét CCCD / Thẻ", subtitle: "Ghép 2 mặt lên A4", icon: "person.text.rectangle.fill", color: .indigo) {
                         activeSheet = .idCard
                     }
-                    ToolTile(title: "Quét Sách", subtitle: "Tự cắt đôi Trái/Phải", icon: "book.pages.fill", color: .orange) {
+                    ToolTile(title: "Quét Sách", subtitle: "Tự cắt đôi Trái/Phải", icon: "book.fill", color: .orange) {
                         onOpenCamera(.book)
                     }
                     ToolTile(title: "Chụp Ảnh Thẻ", subtitle: "Nền Trắng / Xanh / Đỏ", icon: "person.crop.square.fill", color: .purple) {
@@ -186,6 +189,26 @@ struct ToolsHubView: View {
                 }
             }
         }
+        .alert("PDF có mật khẩu", isPresented: Binding(
+            get: { pendingLockedPDFURL != nil },
+            set: { if !$0 { pendingLockedPDFURL = nil; pdfPasswordInput = "" } }
+        )) {
+            SecureField("Mật khẩu PDF", text: $pdfPasswordInput)
+            Button("Mở khóa") {
+                if let url = pendingLockedPDFURL {
+                    let pwd = pdfPasswordInput
+                    pendingLockedPDFURL = nil
+                    pdfPasswordInput = ""
+                    importExternalFile(url, password: pwd)
+                }
+            }
+            Button("Hủy", role: .cancel) {
+                pendingLockedPDFURL = nil
+                pdfPasswordInput = ""
+            }
+        } message: {
+            Text(pdfPasswordMessage)
+        }
         .alert("Thông báo", isPresented: Binding(
             get: { alertMessage != nil },
             set: { if !$0 { alertMessage = nil } }
@@ -202,14 +225,22 @@ struct ToolsHubView: View {
             .foregroundStyle(.primary)
     }
 
-    private func importExternalFile(_ url: URL) {
+    private func importExternalFile(_ url: URL, password: String? = nil) {
         isImporting = true
         Task {
             do {
-                let imported = try await PDFService.importFileAsync(from: url)
+                let imported = try await PDFService.importFileAsync(from: url, password: password)
                 let doc = store.createDocument(title: imported.title, images: imported.images, filter: .original)
                 isImporting = false
                 onOpenDocument(doc.id)
+            } catch PDFImportError.passwordRequired {
+                isImporting = false
+                pdfPasswordMessage = "File PDF này có mật khẩu. Nhập mật khẩu để mở."
+                pendingLockedPDFURL = url
+            } catch PDFImportError.wrongPassword {
+                isImporting = false
+                pdfPasswordMessage = "Mật khẩu không đúng. Nhập lại mật khẩu PDF."
+                pendingLockedPDFURL = url
             } catch {
                 isImporting = false
                 alertMessage = error.localizedDescription
@@ -496,11 +527,22 @@ private struct QuickOCRSheet: View {
     @EnvironmentObject private var store: DocumentStore
     @Environment(\.dismiss) private var dismiss
 
+    private enum QuickModal: Identifiable {
+        case scanner
+        case share(URL)
+
+        var id: String {
+            switch self {
+            case .scanner: return "scanner"
+            case .share(let u): return "share_\(u.absoluteString)"
+            }
+        }
+    }
+
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var showScanner = false
+    @State private var activeModal: QuickModal?
     @State private var recognizedText = ""
     @State private var isProcessing = false
-    @State private var shareURL: URL?
     @State private var copied = false
 
     var body: some View {
@@ -508,7 +550,7 @@ private struct QuickOCRSheet: View {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
                     Button {
-                        showScanner = true
+                        activeModal = .scanner
                     } label: {
                         Label("Chụp quét", systemImage: "camera")
                             .frame(maxWidth: .infinity)
@@ -547,7 +589,7 @@ private struct QuickOCRSheet: View {
 
                     Button {
                         if let url = try? DocumentExportService.exportWordDOCX(title: "OCR_Text", pages: [(text: recognizedText, image: nil)]) {
-                            shareURL = url
+                            activeModal = .share(url)
                         }
                     } label: {
                         Label("Xuất Word", systemImage: "doc.richtext")
@@ -565,14 +607,13 @@ private struct QuickOCRSheet: View {
                     Button("Đóng") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showScanner) {
-                CamScannerCameraView(initialMode: .ocr)
-            }
-            .sheet(isPresented: .init(
-                get: { shareURL != nil },
-                set: { if !$0 { shareURL = nil } }
-            )) {
-                if let shareURL { ShareSheet(items: [shareURL]) }
+            .sheet(item: $activeModal) { modal in
+                switch modal {
+                case .scanner:
+                    CamScannerCameraView(initialMode: .ocr)
+                case .share(let shareURL):
+                    ShareSheet(items: [shareURL])
+                }
             }
             .onChange(of: selectedPhoto) { item in
                 guard let item else { return }
@@ -743,9 +784,14 @@ private struct DocumentActionPickerSheet: View {
                 errorMsg = "Không ghép được ảnh dài."
                 return
             }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_Long.jpg")
-            try? data.write(to: url, options: [.atomic])
-            shareURL = url
+            let safeTitle = PDFService.sanitizeFilename(doc.title)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle)_Long.jpg")
+            do {
+                try data.write(to: url, options: [.atomic])
+                shareURL = url
+            } catch {
+                errorMsg = error.localizedDescription
+            }
 
         case .airPrint:
             do {
@@ -761,12 +807,14 @@ private struct DocumentActionPickerSheet: View {
             }
 
         case .images:
+            let safeTitle = PDFService.sanitizeFilename(doc.title)
             var urls: [URL] = []
             for (idx, img) in images.enumerated() {
                 if let data = img.jpegData(compressionQuality: 0.92) {
-                    let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_p\(idx + 1).jpg")
-                    try? data.write(to: u, options: [.atomic])
-                    urls.append(u)
+                    let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle)_p\(idx + 1).jpg")
+                    if (try? data.write(to: u, options: [.atomic])) != nil {
+                        urls.append(u)
+                    }
                 }
             }
             if urls.isEmpty {

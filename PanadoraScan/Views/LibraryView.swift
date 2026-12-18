@@ -42,6 +42,9 @@ struct LibraryView: View {
     @State private var renameInput = ""
     @State private var deletingDoc: ScanDocument?
     @State private var alertMessage: String?
+    @State private var pendingLockedPDFURL: URL?
+    @State private var pdfPasswordInput = ""
+    @State private var pdfPasswordMessage = "Nhập mật khẩu để mở file PDF này."
 
     private var filteredDocuments: [ScanDocument] {
         let base = store.documents.filter { doc in
@@ -220,6 +223,26 @@ struct LibraryView: View {
             Button("Hủy", role: .cancel) { deletingDoc = nil }
         } message: {
             Text(deletingDoc?.title ?? "")
+        }
+        .alert("PDF có mật khẩu", isPresented: Binding(
+            get: { pendingLockedPDFURL != nil },
+            set: { if !$0 { pendingLockedPDFURL = nil; pdfPasswordInput = "" } }
+        )) {
+            SecureField("Mật khẩu PDF", text: $pdfPasswordInput)
+            Button("Mở khóa") {
+                if let url = pendingLockedPDFURL {
+                    let pwd = pdfPasswordInput
+                    pendingLockedPDFURL = nil
+                    pdfPasswordInput = ""
+                    importExternalFile(url, password: pwd)
+                }
+            }
+            Button("Hủy", role: .cancel) {
+                pendingLockedPDFURL = nil
+                pdfPasswordInput = ""
+            }
+        } message: {
+            Text(pdfPasswordMessage)
         }
         .alert("Thông báo", isPresented: Binding(
             get: { alertMessage != nil },
@@ -444,7 +467,7 @@ struct LibraryView: View {
         Button {
             onOpenDocument(doc.id)
         } label: {
-            Label("Mở & Chỉnh sửa", systemImage: "pencil.and.outline")
+            Label("Mở & Chỉnh sửa", systemImage: "square.and.pencil")
         }
 
         Button {
@@ -481,14 +504,22 @@ struct LibraryView: View {
         }
     }
 
-    private func importExternalFile(_ url: URL) {
+    private func importExternalFile(_ url: URL, password: String? = nil) {
         isImporting = true
         Task {
             do {
-                let imported = try await PDFService.importFileAsync(from: url)
+                let imported = try await PDFService.importFileAsync(from: url, password: password)
                 let doc = store.createDocument(title: imported.title, folderId: selectedFolderId, images: imported.images, filter: .original)
                 isImporting = false
                 onOpenDocument(doc.id)
+            } catch PDFImportError.passwordRequired {
+                isImporting = false
+                pdfPasswordMessage = "File PDF này có mật khẩu. Nhập mật khẩu để mở."
+                pendingLockedPDFURL = url
+            } catch PDFImportError.wrongPassword {
+                isImporting = false
+                pdfPasswordMessage = "Mật khẩu không đúng. Nhập lại mật khẩu PDF."
+                pendingLockedPDFURL = url
             } catch {
                 isImporting = false
                 alertMessage = error.localizedDescription
@@ -565,7 +596,7 @@ private struct MoveFolderSheet: View {
                         dismiss()
                     } label: {
                         HStack {
-                            Label(folder.name, systemImage: folder.isLocked ? "lock.folder" : "folder")
+                            Label(folder.name, systemImage: folder.isLocked ? "lock.fill" : "folder")
                             Spacer()
                             if document.folderId == folder.id {
                                 Image(systemName: "checkmark").foregroundStyle(CSTheme.teal)

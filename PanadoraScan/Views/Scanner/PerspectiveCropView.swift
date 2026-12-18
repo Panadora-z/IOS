@@ -187,8 +187,8 @@ struct PerspectiveCropView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(confirmButtonTitle) {
                         let cropped = ImageProcessor.perspectiveCrop(sourceImage, quad: quad)
-                        let finalImg = ImageProcessor.process(cropped, filter: selectedFilter, rotationDegrees: rotationDegrees)
-                        onConfirm(finalImg, selectedFilter)
+                        let croppedRotatedBase = ImageProcessor.process(cropped, filter: .original, rotationDegrees: rotationDegrees)
+                        onConfirm(croppedRotatedBase, selectedFilter)
                     }
                     .fontWeight(.bold)
                     .foregroundStyle(CSTheme.teal)

@@ -2,6 +2,26 @@ import Foundation
 import PDFKit
 import UIKit
 
+enum PDFImportError: LocalizedError {
+    case passwordRequired
+    case wrongPassword
+    case unreadable
+    case empty
+
+    var errorDescription: String? {
+        switch self {
+        case .passwordRequired:
+            return "File PDF này đang được bảo vệ bằng mật khẩu."
+        case .wrongPassword:
+            return "Mật khẩu PDF không đúng. Hãy thử lại."
+        case .unreadable:
+            return "Không đọc được file PDF này (tệp hỏng hoặc định dạng không hỗ trợ)."
+        case .empty:
+            return "File PDF không có trang nào."
+        }
+    }
+}
+
 enum PDFService {
     static func generatePDF(
         images: [UIImage],
@@ -34,7 +54,6 @@ enum PDFService {
             for img in compressedImages {
                 let pageBounds: CGRect
                 if let fixed = paperSize.pageSizePoints {
-                    // Tự động khớp hướng dọc/ngang theo ảnh
                     let isLandscape = img.size.width > img.size.height
                     let oriented = isLandscape
                         ? CGSize(width: fixed.height, height: fixed.width)
@@ -68,7 +87,7 @@ enum PDFService {
         return outputURL
     }
 
-    static func importPDF(from url: URL, renderScale: CGFloat = 2.0) throws -> [UIImage] {
+    static func importPDF(from url: URL, password: String? = nil, renderScale: CGFloat = 2.0) throws -> [UIImage] {
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
             if accessed { url.stopAccessingSecurityScopedResource() }
@@ -76,10 +95,21 @@ enum PDFService {
 
         let pdfData = try Data(contentsOf: url)
         guard let pdfDoc = PDFDocument(data: pdfData) else {
-            throw NSError(domain: "PanadoraScan", code: 2002, userInfo: [NSLocalizedDescriptionKey: "Không đọc được file PDF này (tệp lỗi hoặc đang khóa mật khẩu)."])
+            throw PDFImportError.unreadable
         }
+
+        if pdfDoc.isLocked {
+            if let password, !password.isEmpty {
+                if !pdfDoc.unlock(withPassword: password) {
+                    throw PDFImportError.wrongPassword
+                }
+            } else {
+                throw PDFImportError.passwordRequired
+            }
+        }
+
         guard pdfDoc.pageCount > 0 else {
-            throw NSError(domain: "PanadoraScan", code: 2003, userInfo: [NSLocalizedDescriptionKey: "File PDF không có trang nào."])
+            throw PDFImportError.empty
         }
 
         let maxSide: CGFloat = 2000
@@ -89,37 +119,42 @@ enum PDFService {
         for idx in 0..<pdfDoc.pageCount {
             autoreleasepool {
                 guard let page = pdfDoc.page(at: idx) else { return }
-                let box = page.bounds(for: .mediaBox)
-                guard box.width > 0, box.height > 0 else { return }
+                let rawBox = page.bounds(for: .cropBox)
+                let rot = ((page.rotation % 360) + 360) % 360
+                let orientedBoxSize = (rot == 90 || rot == 270)
+                    ? CGSize(width: rawBox.height, height: rawBox.width)
+                    : rawBox.size
+                guard orientedBoxSize.width > 0, orientedBoxSize.height > 0 else { return }
 
-                let desiredW = box.width * renderScale
-                let desiredH = box.height * renderScale
+                let desiredW = orientedBoxSize.width * renderScale
+                let desiredH = orientedBoxSize.height * renderScale
                 let capRatio = min(1.0, maxSide / max(desiredW, desiredH))
-                let effectiveScale = renderScale * capRatio
-                let targetSize = CGSize(width: box.width * effectiveScale, height: box.height * effectiveScale)
+                let targetSize = CGSize(
+                    width: round(desiredW * capRatio),
+                    height: round(desiredH * capRatio)
+                )
 
+                // page.thumbnail tự xử lý /Rotate (90/180/270) và /CropBox chuẩn theo PDFKit
+                let thumb = page.thumbnail(of: targetSize, for: .cropBox)
                 let format = UIGraphicsImageRendererFormat()
                 format.scale = 1
-                let img = UIGraphicsImageRenderer(size: targetSize, format: format).image { ctx in
+                let flattened = UIGraphicsImageRenderer(size: thumb.size, format: format).image { ctx in
                     UIColor.white.setFill()
-                    ctx.fill(CGRect(origin: .zero, size: targetSize))
-                    ctx.cgContext.translateBy(x: 0, y: targetSize.height)
-                    ctx.cgContext.scaleBy(x: effectiveScale, y: -effectiveScale)
-                    ctx.cgContext.translateBy(x: -box.origin.x, y: -box.origin.y)
-                    page.draw(with: .mediaBox, to: ctx.cgContext)
+                    ctx.fill(CGRect(origin: .zero, size: thumb.size))
+                    thumb.draw(in: CGRect(origin: .zero, size: thumb.size))
                 }
-                pages.append(img)
+                pages.append(flattened)
             }
         }
         return pages
     }
 
-    static func importFileAsync(from url: URL) async throws -> (title: String, images: [UIImage]) {
+    static func importFileAsync(from url: URL, password: String? = nil) async throws -> (title: String, images: [UIImage]) {
         try await Task.detached(priority: .userInitiated) {
             let ext = url.pathExtension.lowercased()
             let title = url.deletingPathExtension().lastPathComponent
             if ext == "pdf" {
-                let pages = try importPDF(from: url)
+                let pages = try importPDF(from: url, password: password)
                 return (title: title, images: pages)
             } else {
                 let accessed = url.startAccessingSecurityScopedResource()
@@ -128,7 +163,7 @@ enum PDFService {
                 if let img = UIImage(data: data) {
                     return (title: title, images: [img])
                 }
-                let pages = try importPDF(from: url)
+                let pages = try importPDF(from: url, password: password)
                 return (title: title, images: pages)
             }
         }.value
@@ -163,7 +198,7 @@ enum PDFService {
         cgContext.restoreGState()
     }
 
-    private static func sanitizeFilename(_ raw: String) -> String {
+    static func sanitizeFilename(_ raw: String) -> String {
         let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
         let cleaned = raw.components(separatedBy: invalid).joined(separator: "_").trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? "PanadoraScan_Export" : cleaned

@@ -203,16 +203,46 @@ final class DocumentStore: ObservableObject {
 
         documents[dIdx].pages[pIdx].filter = filter
         documents[dIdx].pages[pIdx].rotationDegrees = normalizedRot
+        documents[dIdx].pages[pIdx].revision += 1
         documents[dIdx].updatedAt = Date()
         save()
     }
 
+    /// Lưu kết quả Cắt 4 góc: cập nhật luôn ảnh gốc nền (_orig.jpg) để khi đổi bộ lọc hay xoay sau đó không bị mất góc đã cắt.
+    func applyCroppedPage(
+        documentId: UUID,
+        pageId: UUID,
+        croppedBaseImage: UIImage,
+        filter: ScanFilterType
+    ) {
+        guard let dIdx = documents.firstIndex(where: { $0.id == documentId }),
+              let pIdx = documents[dIdx].pages.firstIndex(where: { $0.id == pageId }) else { return }
+
+        let page = documents[dIdx].pages[pIdx]
+        let normalized = ImageProcessor.normalizeOrientation(croppedBaseImage)
+        writeJPEG(normalized, filename: page.originalFilename, directory: pagesURL, quality: 0.92)
+        let processed = ImageProcessor.process(normalized, filter: filter, rotationDegrees: 0)
+        writeJPEG(processed, filename: page.processedFilename, directory: pagesURL, quality: 0.90)
+
+        documents[dIdx].pages[pIdx].filter = filter
+        documents[dIdx].pages[pIdx].rotationDegrees = 0
+        documents[dIdx].pages[pIdx].revision += 1
+        documents[dIdx].updatedAt = Date()
+        save()
+    }
+
+    /// Lưu kết quả Chữ ký / Che Mosaic / Đóng mộc / Xóa chữ tay: đồng bộ vào nền để bấm Xoay hoặc Lọc sau đó không làm bay chữ ký/con dấu.
     func replaceProcessedPage(documentId: UUID, pageId: UUID, image: UIImage) {
         guard let dIdx = documents.firstIndex(where: { $0.id == documentId }),
               let pIdx = documents[dIdx].pages.firstIndex(where: { $0.id == pageId }) else { return }
 
         let page = documents[dIdx].pages[pIdx]
-        writeJPEG(image, filename: page.processedFilename, directory: pagesURL, quality: 0.92)
+        let normalized = ImageProcessor.normalizeOrientation(image)
+        writeJPEG(normalized, filename: page.originalFilename, directory: pagesURL, quality: 0.92)
+        writeJPEG(normalized, filename: page.processedFilename, directory: pagesURL, quality: 0.92)
+        documents[dIdx].pages[pIdx].filter = .original
+        documents[dIdx].pages[pIdx].rotationDegrees = 0
+        documents[dIdx].pages[pIdx].revision += 1
         documents[dIdx].updatedAt = Date()
         save()
     }
@@ -350,15 +380,64 @@ final class DocumentStore: ObservableObject {
 
     func exportBackupArchive() throws -> URL {
         save()
-        let tempRoot = fileManager.temporaryDirectory.appendingPathComponent("PanadoraScanBackup_\(UUID().uuidString)", isDirectory: true)
-        try fileManager.createDirectory(at: tempRoot, withIntermediateDirectories: true)
-        let copyDest = tempRoot.appendingPathComponent("PanadoraScanData", isDirectory: true)
-        try fileManager.copyItem(at: rootURL, to: copyDest)
-
+        var entries: [ZipHelper.Entry] = []
+        if let meta = try? Data(contentsOf: metadataURL) {
+            entries.append(.init(path: "library.json", data: meta))
+        }
+        if let pageFiles = try? fileManager.contentsOfDirectory(at: pagesURL, includingPropertiesForKeys: nil) {
+            for f in pageFiles {
+                if let d = try? Data(contentsOf: f) {
+                    entries.append(.init(path: "Pages/\(f.lastPathComponent)", data: d))
+                }
+            }
+        }
+        if let sigFiles = try? fileManager.contentsOfDirectory(at: signaturesURL, includingPropertiesForKeys: nil) {
+            for f in sigFiles {
+                if let d = try? Data(contentsOf: f) {
+                    entries.append(.init(path: "Signatures/\(f.lastPathComponent)", data: d))
+                }
+            }
+        }
         let finalURL = fileManager.temporaryDirectory.appendingPathComponent("PanadoraScan_Backup_\(formattedTimestamp()).zip")
-        try ZipHelper.zipDirectory(copyDest, to: finalURL)
-        try? fileManager.removeItem(at: tempRoot)
+        try ZipHelper.createZip(entries: entries, to: finalURL)
         return finalURL
+    }
+
+    @discardableResult
+    func restoreBackupArchive(from url: URL) throws -> Int {
+        let entries = try ZipHelper.extractZip(from: url)
+        guard let metaEntry = entries.first(where: { $0.path == "library.json" || $0.path.hasSuffix("/library.json") }) else {
+            throw NSError(domain: "PanadoraScan", code: 3003, userInfo: [NSLocalizedDescriptionKey: "File ZIP này không phải bản sao lưu PanadoraScan hợp lệ (thiếu library.json)."])
+        }
+        let payload = try JSONDecoder().decode(LibraryArchivePayload.self, from: metaEntry.data)
+        ensureDirectories()
+
+        for entry in entries {
+            if entry.path.contains("Pages/"), let name = entry.path.components(separatedBy: "Pages/").last, !name.isEmpty, !name.contains("/") {
+                try? entry.data.write(to: pagesURL.appendingPathComponent(name), options: [.atomic])
+            } else if entry.path.contains("Signatures/"), let name = entry.path.components(separatedBy: "Signatures/").last, !name.isEmpty, !name.contains("/") {
+                try? entry.data.write(to: signaturesURL.appendingPathComponent(name), options: [.atomic])
+            }
+        }
+
+        // Gộp thông minh: giữ lại tài liệu/thư mục/chữ ký hiện có nếu không trùng ID, cập nhật hoặc thêm bản từ backup
+        let existingDocIds = Set(documents.map(\.id))
+        var addedCount = 0
+        for doc in payload.documents where !existingDocIds.contains(doc.id) {
+            documents.append(doc)
+            addedCount += 1
+        }
+        let existingFolderIds = Set(folders.map(\.id))
+        for folder in payload.folders where !existingFolderIds.contains(folder.id) {
+            folders.append(folder)
+        }
+        let existingSigIds = Set(signatures.map(\.id))
+        for sig in payload.signatures where !existingSigIds.contains(sig.id) {
+            signatures.append(sig)
+        }
+        documents.sort { $0.updatedAt > $1.updatedAt }
+        save()
+        return addedCount
     }
 
     func defaultDocumentTitle() -> String {

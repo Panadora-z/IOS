@@ -141,7 +141,7 @@ enum ImageProcessor {
         return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
     }
 
-    private static func rotateUIImage(_ image: UIImage, degrees: Int) -> UIImage {
+    static func rotateUIImage(_ image: UIImage, degrees: Int) -> UIImage {
         let clean = ((degrees % 360) + 360) % 360
         guard clean != 0 else { return image }
         let radians = CGFloat(clean) * .pi / 180.0

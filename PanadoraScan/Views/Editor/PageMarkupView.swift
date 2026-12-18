@@ -40,7 +40,12 @@ struct PageMarkupView: View {
     struct TextOverlay: Identifiable {
         let id = UUID()
         var text: String
-        var offset: CGSize = .zero
+        var savedOffset: CGSize = .zero
+        var activeDrag: CGSize = .zero
+
+        var totalOffset: CGSize {
+            CGSize(width: savedOffset.width + activeDrag.width, height: savedOffset.height + activeDrag.height)
+        }
     }
 
     @State private var workingImage: UIImage
@@ -62,8 +67,13 @@ struct PageMarkupView: View {
     @State private var newTextInput = ""
 
     @State private var placedStampImage: UIImage?
-    @State private var stampOffset: CGSize = .zero
+    @State private var stampSavedOffset: CGSize = .zero
+    @State private var stampActiveDrag: CGSize = .zero
     @State private var isRemovingInk = false
+
+    private var totalStampOffset: CGSize {
+        CGSize(width: stampSavedOffset.width + stampActiveDrag.width, height: stampSavedOffset.height + stampActiveDrag.height)
+    }
 
     init(baseImage: UIImage, onSave: @escaping (UIImage) -> Void) {
         _workingImage = State(initialValue: ImageProcessor.normalizeOrientation(baseImage))
@@ -149,10 +159,17 @@ struct PageMarkupView: View {
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 6))
-                                    .offset(item.offset)
+                                    .offset(item.totalOffset)
                                     .gesture(
                                         DragGesture()
-                                            .onChanged { v in item.offset = v.translation }
+                                            .onChanged { v in
+                                                item.activeDrag = v.translation
+                                            }
+                                            .onEnded { v in
+                                                item.savedOffset.width += v.translation.width
+                                                item.savedOffset.height += v.translation.height
+                                                item.activeDrag = .zero
+                                            }
                                     )
                             }
 
@@ -161,10 +178,17 @@ struct PageMarkupView: View {
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: fitted.width * 0.36)
-                                    .offset(stampOffset)
+                                    .offset(totalStampOffset)
                                     .gesture(
                                         DragGesture()
-                                            .onChanged { v in stampOffset = v.translation }
+                                            .onChanged { v in
+                                                stampActiveDrag = v.translation
+                                            }
+                                            .onEnded { v in
+                                                stampSavedOffset.width += v.translation.width
+                                                stampSavedOffset.height += v.translation.height
+                                                stampActiveDrag = .zero
+                                            }
                                     )
                             }
                         }
@@ -240,7 +264,8 @@ struct PageMarkupView: View {
                             ForEach(["ĐÃ DUYỆT", "BẢN SAO", "KHẨN", "BẢO MẬT"], id: \.self) { label in
                                 Button(label) {
                                     placedStampImage = ImageProcessor.makeStampImage(text: label, color: .systemRed)
-                                    stampOffset = .zero
+                                    stampSavedOffset = .zero
+                                    stampActiveDrag = .zero
                                 }
                                 .font(.caption2.bold())
                                 .padding(.horizontal, 10)
@@ -357,16 +382,18 @@ struct PageMarkupView: View {
                 ]
                 let ns = item.text as NSString
                 let sz = ns.size(withAttributes: attrs)
-                let cx = (0.5 + item.offset.width / displayW) * targetSize.width
-                let cy = (0.5 + item.offset.height / displayH) * targetSize.height
+                let off = item.totalOffset
+                let cx = (0.5 + off.width / displayW) * targetSize.width
+                let cy = (0.5 + off.height / displayH) * targetSize.height
                 ns.draw(at: CGPoint(x: cx - sz.width / 2, y: cy - sz.height / 2), withAttributes: attrs)
             }
 
             if let stamp = placedStampImage {
                 let w = targetSize.width * 0.36
                 let h = w * (stamp.size.height / max(1, stamp.size.width))
-                let cx = (0.5 + stampOffset.width / displayW) * targetSize.width
-                let cy = (0.5 + stampOffset.height / displayH) * targetSize.height
+                let off = totalStampOffset
+                let cx = (0.5 + off.width / displayW) * targetSize.width
+                let cy = (0.5 + off.height / displayH) * targetSize.height
                 stamp.draw(in: CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h))
             }
         }
