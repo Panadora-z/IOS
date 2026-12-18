@@ -51,12 +51,14 @@ struct PhotoCounterView: View {
                         }
                     }
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Text("Tổng: \(pins.count)")
-                            .font(.headline)
+                            .font(.subheadline.bold())
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(CSTheme.tealDark)
 
-                        Spacer()
+                        Spacer(minLength: 4)
 
                         Button {
                             autoCountContours()
@@ -65,18 +67,28 @@ struct PhotoCounterView: View {
                                 ProgressView()
                             } else {
                                 Label("Tự đếm", systemImage: "wand.and.stars")
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                         }
                         .buttonStyle(.bordered)
                         .disabled(isAutoDetecting)
 
-                        Button("Lùi 1") {
+                        Button {
                             if !pins.isEmpty { pins.removeLast() }
+                        } label: {
+                            Text("Lùi 1")
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.bordered)
 
-                        Button("Lưu ảnh") {
+                        Button {
                             saveAnnotatedCount()
+                        } label: {
+                            Text("Lưu ảnh")
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.borderedProminent)
                     }

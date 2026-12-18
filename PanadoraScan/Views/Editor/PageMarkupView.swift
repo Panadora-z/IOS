@@ -93,7 +93,10 @@ struct PageMarkupView: View {
                             } label: {
                                 VStack(spacing: 4) {
                                     Image(systemName: kind.icon)
-                                    Text(kind.rawValue).font(.caption2)
+                                    Text(kind.rawValue)
+                                        .font(.caption2)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)

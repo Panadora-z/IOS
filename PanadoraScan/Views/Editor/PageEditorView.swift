@@ -23,11 +23,14 @@ struct PageEditorView: View {
     @State private var placingSignature: UIImage?
     @State private var sigOffset: CGSize = .zero
     @State private var sigWidthFraction: CGFloat = 0.34
+    @State private var previewImageBoxSize: CGSize = CGSize(width: 320, height: 440)
 
     // Share / status alerts
     @State private var shareURL: URL?
     @State private var isConverting = false
     @State private var showDeleteDocConfirm = false
+    @State private var showRenameAlert = false
+    @State private var renameText = ""
     @State private var alertMessage: String?
 
     private var document: ScanDocument? {
@@ -90,6 +93,25 @@ struct PageEditorView: View {
                                 Label("Sắp xếp / Xóa trang", systemImage: "square.grid.2x2")
                             }
 
+                            Button {
+                                renameText = doc.title
+                                showRenameAlert = true
+                            } label: {
+                                Label("Đổi tên tài liệu", systemImage: "pencil")
+                            }
+
+                            Button {
+                                store.togglePin(doc.id)
+                            } label: {
+                                Label(doc.isPinned ? "Bỏ ghim" : "Ghim lên đầu", systemImage: doc.isPinned ? "pin.slash" : "pin")
+                            }
+
+                            Button {
+                                runOCRAllPages(doc: doc)
+                            } label: {
+                                Label("OCR toàn bộ tài liệu", systemImage: "text.viewfinder")
+                            }
+
                             Divider()
 
                             Button {
@@ -108,6 +130,12 @@ struct PageEditorView: View {
                                 exportToExcel(doc: doc)
                             } label: {
                                 Label("Xuất bảng Excel (.csv)", systemImage: "tablecells")
+                            }
+
+                            Button {
+                                exportToMarkdown(doc: doc)
+                            } label: {
+                                Label("Xuất Markdown (.md)", systemImage: "doc.plaintext")
                             }
 
                             Button {
@@ -237,6 +265,13 @@ struct PageEditorView: View {
                         appendPhotoItems = []
                     }
                 }
+                .alert("Đổi tên tài liệu", isPresented: $showRenameAlert) {
+                    TextField("Tên tài liệu", text: $renameText)
+                    Button("Lưu") {
+                        store.renameDocument(doc.id, title: renameText)
+                    }
+                    Button("Hủy", role: .cancel) {}
+                }
                 .confirmationDialog("Xóa tài liệu này?", isPresented: $showDeleteDocConfirm, titleVisibility: .visible) {
                     Button("Xóa vĩnh viễn", role: .destructive) {
                         store.deleteDocument(doc.id)
@@ -273,6 +308,10 @@ struct PageEditorView: View {
                                 .scaledToFit()
                                 .frame(width: fittedRect.width, height: fittedRect.height)
                                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                                .onAppear { previewImageBoxSize = fittedRect.size }
+                                .onChange(of: geo.size) { newSize in
+                                    previewImageBoxSize = aspectFitRect(imageSize: image.size, in: newSize).size
+                                }
 
                             if let sig = placingSignature {
                                 let sigW = fittedRect.width * sigWidthFraction
@@ -473,11 +512,15 @@ struct PageEditorView: View {
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity)
 
-                Button("Áp dụng chữ ký") {
+                Button {
                     applySignatureToCurrentPage()
+                } label: {
+                    Text("Áp dụng chữ ký")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .frame(maxWidth: .infinity)
             }
             .padding(.horizontal)
         }
@@ -495,8 +538,10 @@ struct PageEditorView: View {
         let aspect = (sig.size.height / max(1, sig.size.width)) * (base.size.width / max(1, base.size.height))
         let sigHFrac = sigWFrac * aspect
 
-        let normCenterX = 0.5 + (sigOffset.width / 320.0)
-        let normCenterY = 0.5 + (sigOffset.height / 440.0)
+        let boxW = max(1, previewImageBoxSize.width)
+        let boxH = max(1, previewImageBoxSize.height)
+        let normCenterX = 0.5 + (sigOffset.width / boxW)
+        let normCenterY = 0.5 + (sigOffset.height / boxH)
         let frame = CGRect(
             x: max(0, min(1 - sigWFrac, normCenterX - sigWFrac / 2)),
             y: max(0, min(1 - sigHFrac, normCenterY - sigHFrac / 2)),
@@ -506,6 +551,39 @@ struct PageEditorView: View {
         let baked = ImageProcessor.bakeSignature(base: base, signature: sig, normalizedFrame: frame)
         store.replaceProcessedPage(documentId: doc.id, pageId: page.id, image: baked)
         placingSignature = nil
+    }
+
+    private func runOCRAllPages(doc: ScanDocument) {
+        isConverting = true
+        let lang = store.settings.defaultOCRLanguage
+        Task {
+            await store.runOCRForDocument(documentId: doc.id, language: lang)
+            isConverting = false
+            alertMessage = "Đã trích chữ OCR xong cho \(doc.pages.count) trang."
+        }
+    }
+
+    private func exportToMarkdown(doc: ScanDocument) {
+        isConverting = true
+        let lang = store.settings.defaultOCRLanguage
+        Task {
+            var texts: [String] = []
+            for p in doc.pages {
+                if !p.ocrText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    texts.append(p.ocrText)
+                } else if let img = store.pageProcessedImage(for: p) {
+                    let t = await OCRService.recognizeText(in: img, language: lang)
+                    store.updatePageOCR(documentId: doc.id, pageId: p.id, text: t)
+                    texts.append(t)
+                }
+            }
+            isConverting = false
+            do {
+                shareURL = try DocumentExportService.exportMarkdown(title: doc.title, pagesText: texts)
+            } catch {
+                alertMessage = error.localizedDescription
+            }
+        }
     }
 
     private func exportToWord(doc: ScanDocument) {

@@ -17,6 +17,7 @@ struct ToolsHubView: View {
     @State private var showExtractSheet = false
     @State private var showSignatureManager = false
     @State private var showQuickOCRSheet = false
+    @State private var activeDocAction: DocumentActionKind?
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
     @State private var alertMessage: String?
@@ -56,6 +57,15 @@ struct ToolsHubView: View {
                     ToolTile(title: "Trích chữ OCR", subtitle: "Tiếng Việt & đa ngữ", icon: "text.viewfinder", color: .cyan) {
                         showQuickOCRSheet = true
                     }
+                    ToolTile(title: "Xuất Word (.rtf)", subtitle: "Chuyển chữ sang Word", icon: "doc.text.fill", color: .blue) {
+                        activeDocAction = .word
+                    }
+                    ToolTile(title: "Xuất Excel (.csv)", subtitle: "Nhận diện bảng thành CSV", icon: "tablecells.fill", color: .green) {
+                        activeDocAction = .excel
+                    }
+                    ToolTile(title: "Xuất Markdown", subtitle: "Định dạng .md sạch sẽ", icon: "doc.plaintext.fill", color: .indigo) {
+                        activeDocAction = .markdown
+                    }
                     PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
                         ToolTileLabel(title: "Ảnh thành PDF", subtitle: "Chọn nhiều ảnh", icon: "photo.on.rectangle.angled", color: .teal)
                     }
@@ -63,21 +73,30 @@ struct ToolsHubView: View {
                     ToolTile(title: "Nhập file PDF", subtitle: "Mở PDF từ Tệp", icon: "folder.badge.plus", color: .red) {
                         showPDFImporter = true
                     }
-                    ToolTile(title: "Ghép Collage", subtitle: "2×2, 2×3, 3×3 lên A4", icon: "rectangle.grid.2x2.fill", color: .pink) {
-                        showCollageSheet = true
-                    }
                 }
 
                 sectionHeader("Công cụ PDF & Ký tên")
                 LazyVGrid(columns: columns, spacing: 12) {
+                    ToolTile(title: "Nén & Khóa PDF", subtitle: "Giảm dung lượng / Mật khẩu", icon: "lock.doc.fill", color: .red) {
+                        activeDocAction = .pdfCompressAndLock
+                    }
                     ToolTile(title: "Gộp PDF / File", subtitle: "Nối nhiều bộ thành 1", icon: "doc.on.doc.fill", color: .purple) {
                         showMergeSheet = true
                     }
                     ToolTile(title: "Tách trang", subtitle: "Rút trang ra bộ mới", icon: "scissors", color: .orange) {
                         showExtractSheet = true
                     }
+                    ToolTile(title: "Ghép Collage", subtitle: "2×2, 2×3, 3×3 lên A4", icon: "rectangle.grid.2x2.fill", color: .pink) {
+                        showCollageSheet = true
+                    }
+                    ToolTile(title: "Xuất Ảnh dài", subtitle: "Nối các trang thành 1 ảnh", icon: "rectangle.split.1x2.fill", color: .teal) {
+                        activeDocAction = .longImage
+                    }
                     ToolTile(title: "Chữ ký tay", subtitle: "Vẽ & lưu nhiều mẫu", icon: "signature", color: .mint) {
                         showSignatureManager = true
+                    }
+                    ToolTile(title: "In AirPrint", subtitle: "In không dây trực tiếp", icon: "printer.fill", color: .gray) {
+                        activeDocAction = .airPrint
                     }
                 }
 
@@ -106,6 +125,9 @@ struct ToolsHubView: View {
         .sheet(isPresented: $showExtractSheet) { ExtractPagesSheet() }
         .sheet(isPresented: $showSignatureManager) { SignatureManagerSheet() }
         .sheet(isPresented: $showQuickOCRSheet) { QuickOCRSheet() }
+        .sheet(item: $activeDocAction) { kind in
+            DocumentActionPickerSheet(kind: kind)
+        }
         .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
             handlePDFImport(result: result)
         }
@@ -533,6 +555,204 @@ private struct QuickOCRSheet: View {
             }
             recognizedText = parts.joined(separator: "\n\n---\n\n")
             isProcessing = false
+        }
+    }
+}
+
+private enum DocumentActionKind: String, Identifiable {
+    case word = "Xuất sang Word (.rtf)"
+    case excel = "Xuất bảng Excel (.csv)"
+    case markdown = "Xuất Markdown (.md)"
+    case pdfCompressAndLock = "Nén & Khóa mật khẩu PDF"
+    case longImage = "Xuất thành 1 Ảnh dài"
+    case airPrint = "In tài liệu (AirPrint)"
+
+    var id: String { rawValue }
+}
+
+private struct DocumentActionPickerSheet: View {
+    @EnvironmentObject private var store: DocumentStore
+    @Environment(\.dismiss) private var dismiss
+
+    let kind: DocumentActionKind
+
+    @State private var selectedQuality: PDFQuality = .medium
+    @State private var password: String = ""
+    @State private var watermark: String = ""
+    @State private var isWorking = false
+    @State private var shareURL: URL?
+    @State private var errorMsg: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if kind == .pdfCompressAndLock {
+                    Section("Tùy chọn Nén & Khóa PDF") {
+                        Picker("Mức nén", selection: $selectedQuality) {
+                            ForEach(PDFQuality.allCases) { q in
+                                Text(q.title).tag(q)
+                            }
+                        }
+                        SecureField("Mật khẩu PDF (bỏ trống nếu không khóa)", text: $password)
+                        TextField("Watermark riêng (bỏ trống để sạch)", text: $watermark)
+                    }
+                }
+
+                Section("Chọn tài liệu áp dụng") {
+                    if store.documents.isEmpty {
+                        Text("Thư viện chưa có tài liệu nào.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.documents) { doc in
+                            Button {
+                                runAction(on: doc)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    if let first = doc.pages.first, let img = store.pageProcessedImage(for: first) {
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 42, height: 56)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(doc.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("\(doc.pages.count) trang")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if isWorking {
+                    ProgressView("Đang xử lý...")
+                        .padding(16)
+                        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .navigationTitle(kind.rawValue)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+            .sheet(isPresented: .init(
+                get: { shareURL != nil },
+                set: { if !$0 { shareURL = nil } }
+            )) {
+                if let shareURL { ShareSheet(items: [shareURL]) }
+            }
+            .alert("Thông báo", isPresented: .constant(errorMsg != nil)) {
+                Button("OK") { errorMsg = nil }
+            } message: {
+                Text(errorMsg ?? "")
+            }
+        }
+    }
+
+    private func runAction(on doc: ScanDocument) {
+        let images = doc.pages.compactMap { store.pageProcessedImage(for: $0) }
+        guard !images.isEmpty else {
+            errorMsg = "Tài liệu không có trang nào."
+            return
+        }
+
+        switch kind {
+        case .pdfCompressAndLock:
+            do {
+                shareURL = try PDFService.generatePDF(
+                    images: images,
+                    paperSize: store.settings.defaultPaperSize,
+                    quality: selectedQuality,
+                    watermarkText: watermark,
+                    password: password,
+                    filename: doc.title
+                )
+            } catch {
+                errorMsg = error.localizedDescription
+            }
+
+        case .longImage:
+            guard let longImg = ImageProcessor.stitchLongImage(pages: images),
+                  let data = longImg.jpegData(compressionQuality: 0.90) else {
+                errorMsg = "Không ghép được ảnh dài."
+                return
+            }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_Long.jpg")
+            try? data.write(to: url, options: [.atomic])
+            shareURL = url
+
+        case .airPrint:
+            do {
+                let url = try PDFService.generatePDF(
+                    images: images,
+                    paperSize: store.settings.defaultPaperSize,
+                    quality: .high,
+                    filename: doc.title
+                )
+                DocumentExportService.printPDF(url: url, jobName: doc.title)
+            } catch {
+                errorMsg = error.localizedDescription
+            }
+
+        case .word, .markdown:
+            isWorking = true
+            let lang = store.settings.defaultOCRLanguage
+            Task {
+                var texts: [String] = []
+                for p in doc.pages {
+                    if !p.ocrText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        texts.append(p.ocrText)
+                    } else if let img = store.pageProcessedImage(for: p) {
+                        let t = await OCRService.recognizeText(in: img, language: lang)
+                        store.updatePageOCR(documentId: doc.id, pageId: p.id, text: t)
+                        texts.append(t)
+                    }
+                }
+                isWorking = false
+                do {
+                    if kind == .word {
+                        shareURL = try DocumentExportService.exportWordDocument(title: doc.title, pagesText: texts)
+                    } else {
+                        shareURL = try DocumentExportService.exportMarkdown(title: doc.title, pagesText: texts)
+                    }
+                } catch {
+                    errorMsg = error.localizedDescription
+                }
+            }
+
+        case .excel:
+            isWorking = true
+            let lang = store.settings.defaultOCRLanguage
+            Task {
+                var allRows: [[String]] = []
+                for img in images {
+                    let rows = await OCRService.recognizeTableRows(in: img, language: lang)
+                    allRows.append(contentsOf: rows)
+                }
+                isWorking = false
+                guard !allRows.isEmpty else {
+                    errorMsg = "Không nhận diện được bảng/chữ nào."
+                    return
+                }
+                do {
+                    shareURL = try DocumentExportService.exportExcelCSV(title: doc.title, rows: allRows)
+                } catch {
+                    errorMsg = error.localizedDescription
+                }
+            }
         }
     }
 }

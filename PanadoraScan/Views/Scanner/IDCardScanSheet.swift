@@ -13,9 +13,10 @@ struct IDCardScanSheet: View {
     @State private var cardTitle: String = "CCCD / Giấy tờ tùy thân"
     @State private var frontImage: UIImage?
     @State private var backImage: UIImage?
-    @State private var activeSide: TargetSide = .front
+    @State private var activeCameraSide: TargetSide = .front
     @State private var showCameraScanner = false
-    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var frontPhotoItem: PhotosPickerItem?
+    @State private var backPhotoItem: PhotosPickerItem?
     @State private var alertMessage: String?
 
     var body: some View {
@@ -26,11 +27,11 @@ struct IDCardScanSheet: View {
                 }
 
                 Section("Mặt trước") {
-                    sideCardView(image: frontImage, side: .front, placeholder: "Chưa quét mặt trước")
+                    sideCardView(image: frontImage, side: .front, placeholder: "Chưa quét mặt trước", photoBinding: $frontPhotoItem)
                 }
 
                 Section("Mặt sau") {
-                    sideCardView(image: backImage, side: .back, placeholder: "Chưa quét mặt sau")
+                    sideCardView(image: backImage, side: .back, placeholder: "Chưa quét mặt sau", photoBinding: $backPhotoItem)
                 }
 
                 Section {
@@ -38,6 +39,8 @@ struct IDCardScanSheet: View {
                         generateCompositeDocument()
                     } label: {
                         Label("Ghép 2 mặt lên khổ A4 & Lưu", systemImage: "rectangle.portrait.on.rectangle.portrait")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity)
                             .font(.headline)
                     }
@@ -56,7 +59,7 @@ struct IDCardScanSheet: View {
                     onScanComplete: { images in
                         showCameraScanner = false
                         if let first = images.first {
-                            assignImage(first)
+                            if activeCameraSide == .front { frontImage = first } else { backImage = first }
                         }
                     },
                     onCancel: { showCameraScanner = false },
@@ -66,14 +69,24 @@ struct IDCardScanSheet: View {
                     }
                 )
             }
-            .onChange(of: selectedPhotoItem) { newItem in
+            .onChange(of: frontPhotoItem) { newItem in
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self),
                        let img = UIImage(data: data) {
-                        assignImage(img)
+                        frontImage = img
                     }
-                    selectedPhotoItem = nil
+                    frontPhotoItem = nil
+                }
+            }
+            .onChange(of: backPhotoItem) { newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        backImage = img
+                    }
+                    backPhotoItem = nil
                 }
             }
             .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
@@ -85,7 +98,12 @@ struct IDCardScanSheet: View {
     }
 
     @ViewBuilder
-    private func sideCardView(image: UIImage?, side: TargetSide, placeholder: String) -> some View {
+    private func sideCardView(
+        image: UIImage?,
+        side: TargetSide,
+        placeholder: String,
+        photoBinding: Binding<PhotosPickerItem?>
+    ) -> some View {
         VStack(spacing: 12) {
             if let image {
                 Image(uiImage: image)
@@ -112,35 +130,29 @@ struct IDCardScanSheet: View {
             HStack(spacing: 12) {
                 Button {
                     if VNDocumentCameraViewController.isSupported {
-                        activeSide = side
+                        activeCameraSide = side
                         showCameraScanner = true
                     } else {
                         alertMessage = "Thiết bị này không hỗ trợ camera quét tài liệu trực tiếp."
                     }
                 } label: {
                     Label("Chụp quét", systemImage: "camera")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
 
-                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                PhotosPicker(selection: photoBinding, matching: .images) {
                     Label("Từ ảnh", systemImage: "photo")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .simultaneousGesture(TapGesture().onEnded {
-                    activeSide = side
-                })
             }
         }
         .padding(.vertical, 6)
-    }
-
-    private func assignImage(_ img: UIImage) {
-        switch activeSide {
-        case .front: frontImage = img
-        case .back: backImage = img
-        }
     }
 
     private func generateCompositeDocument() {

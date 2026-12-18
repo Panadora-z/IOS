@@ -47,6 +47,8 @@ struct SignatureCanvasView: View {
                                     .frame(width: 18, height: 18)
                                 Text(label)
                                     .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
@@ -72,6 +74,8 @@ struct SignatureCanvasView: View {
                         canvas.drawing = PKDrawing()
                     } label: {
                         Label("Xóa nét", systemImage: "trash")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
@@ -80,6 +84,8 @@ struct SignatureCanvasView: View {
                         saveSignature()
                     } label: {
                         Label(onUseSignature == nil ? "Lưu chữ ký" : "Lưu & Dán", systemImage: "checkmark.circle.fill")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)

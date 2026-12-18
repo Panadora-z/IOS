@@ -47,6 +47,8 @@ struct IDPhotoView: View {
                                 showCameraPicker = true
                             } label: {
                                 Label("Chụp ngay", systemImage: "camera")
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
@@ -54,6 +56,8 @@ struct IDPhotoView: View {
 
                         PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                             Label("Chọn ảnh", systemImage: "photo")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
@@ -92,7 +96,9 @@ struct IDPhotoView: View {
                         Button {
                             saveToLibrary()
                         } label: {
-                            Label("Lưu vào Thư viện tài liệu", systemImage: "square.and.arrow.down")
+                            Label("Lưu vào Thư viện", systemImage: "square.and.arrow.down")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                                 .frame(maxWidth: .infinity)
                                 .font(.headline)
                         }
@@ -101,6 +107,8 @@ struct IDPhotoView: View {
                             exportImage()
                         } label: {
                             Label("Chia sẻ / Lưu vào Ảnh", systemImage: "square.and.arrow.up")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                                 .frame(maxWidth: .infinity)
                         }
                     }
