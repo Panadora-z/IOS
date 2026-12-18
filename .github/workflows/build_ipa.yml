@@ -1,0 +1,46 @@
+name: Build PanadoraScan IPA
+
+on:
+  push:
+    branches: [main, panadorascan]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build Release .app (iphoneos)
+        run: |
+          xcodebuild \
+            -project PanadoraScan.xcodeproj \
+            -scheme PanadoraScan \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/PanadoraScan.app out/Payload/
+          cd out
+          zip -r -y ../PanadoraScan_1.0.0.ipa Payload
+          ls -lh ../PanadoraScan_1.0.0.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PanadoraScan_1.0.0_ipa
+          path: PanadoraScan_1.0.0.ipa
