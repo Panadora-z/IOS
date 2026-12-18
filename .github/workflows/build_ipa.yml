@@ -20,6 +20,7 @@ jobs:
 
       - name: Build Release .app (iphoneos)
         run: |
+          set -o pipefail
           xcodebuild \
             -project PanadoraScan.xcodeproj \
             -scheme PanadoraScan \
@@ -30,7 +31,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee xcodebuild.log || {
+              grep -E "error:|fatal error:" xcodebuild.log | head -n 40 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
 
       - name: Package IPA
         id: pkg
