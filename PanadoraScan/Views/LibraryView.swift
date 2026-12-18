@@ -1,10 +1,11 @@
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
-import VisionKit
 
 struct LibraryView: View {
     @EnvironmentObject private var store: DocumentStore
+
+    let onOpenCamera: () -> Void
 
     @State private var searchText = ""
     @State private var selectedFolderId: UUID?
@@ -12,7 +13,6 @@ struct LibraryView: View {
     @State private var sortOrder: DocumentSortOrder = .updatedDesc
     @State private var isGridView = true
 
-    @State private var showDocScanner = false
     @State private var showIDCardSheet = false
     @State private var showPDFImporter = false
     @State private var showPhotoPicker = false
@@ -55,24 +55,40 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottomTrailing) {
-                VStack(spacing: 0) {
-                    folderChipsBar
-                    if filteredDocuments.isEmpty {
-                        emptyStateView
-                    } else if isGridView {
-                        gridContent
-                    } else {
-                        listContent
-                    }
+            VStack(spacing: 0) {
+                folderChipsBar
+                if filteredDocuments.isEmpty {
+                    emptyStateView
+                } else if isGridView {
+                    gridContent
+                } else {
+                    listContent
                 }
-
-                floatingActionButtons
             }
-            .navigationTitle("PanadoraScan")
+            .navigationTitle("Tất cả tài liệu")
             .searchable(text: $searchText, prompt: "Tìm tên hoặc nội dung chữ OCR...")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
+                    Menu {
+                        Button {
+                            showPhotoPicker = true
+                        } label: {
+                            Label("Chọn ảnh từ Thư viện", systemImage: "photo.on.rectangle")
+                        }
+                        Button {
+                            showPDFImporter = true
+                        } label: {
+                            Label("Nhập file PDF", systemImage: "doc.fill")
+                        }
+                        Button {
+                            showIDCardSheet = true
+                        } label: {
+                            Label("Quét CCCD 2 mặt", systemImage: "person.text.rectangle")
+                        }
+                    } label: {
+                        Image(systemName: "plus.circle")
+                    }
+
                     Button {
                         showNewFolderAlert = true
                     } label: {
@@ -96,21 +112,6 @@ struct LibraryView: View {
                         Image(systemName: "line.3.horizontal.decrease.circle")
                     }
                 }
-            }
-            .sheet(isPresented: $showDocScanner) {
-                DocumentScannerView(
-                    onScanComplete: { images in
-                        showDocScanner = false
-                        if !images.isEmpty {
-                            store.createDocument(folderId: selectedFolderId, images: images)
-                        }
-                    },
-                    onCancel: { showDocScanner = false },
-                    onFailure: { err in
-                        showDocScanner = false
-                        alertMessage = err.localizedDescription
-                    }
-                )
             }
             .sheet(isPresented: $showIDCardSheet) {
                 IDCardScanSheet()
@@ -234,7 +235,7 @@ struct LibraryView: View {
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(isSelected ? Color.accentColor : Color.secondary.opacity(0.14))
+                .background(isSelected ? CSTheme.teal : Color.secondary.opacity(0.14))
                 .foregroundStyle(isSelected ? .white : .primary)
                 .clipShape(Capsule())
         }
@@ -252,7 +253,6 @@ struct LibraryView: View {
                 }
             }
             .padding()
-            .padding(.bottom, 84)
         }
     }
 
@@ -336,66 +336,24 @@ struct LibraryView: View {
             Spacer()
             Image(systemName: "doc.viewfinder")
                 .font(.system(size: 58))
-                .foregroundStyle(Color.accentColor.opacity(0.8))
+                .foregroundStyle(CSTheme.teal.opacity(0.85))
             Text("Chưa có tài liệu nào")
                 .font(.title3.weight(.semibold))
-            Text("Bấm nút Camera bên dưới để quét giấy tờ, nhập ảnh hoặc mở PDF.")
+            Text("Bấm nút Camera ở giữa thanh dưới hoặc nút + góc phải để bắt đầu quét.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 36)
+            Button {
+                onOpenCamera()
+            } label: {
+                Label("Mở Camera Quét", systemImage: "camera.fill")
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.borderedProminent)
             Spacer()
         }
-    }
-
-    private var floatingActionButtons: some View {
-        HStack(spacing: 12) {
-            Menu {
-                Button {
-                    showPhotoPicker = true
-                } label: {
-                    Label("Chọn từ Thư viện ảnh", systemImage: "photo.on.rectangle")
-                }
-                Button {
-                    showPDFImporter = true
-                } label: {
-                    Label("Nhập file PDF", systemImage: "doc.fill")
-                }
-                Button {
-                    showIDCardSheet = true
-                } label: {
-                    Label("Quét CCCD / 2 mặt", systemImage: "person.text.rectangle")
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 50, height: 50)
-                    .background(.regularMaterial, in: Circle())
-                    .shadow(radius: 6, y: 3)
-            }
-
-            Button {
-                if VNDocumentCameraViewController.isSupported {
-                    showDocScanner = true
-                } else {
-                    alertMessage = "Thiết bị này không hỗ trợ camera quét tài liệu."
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "camera.fill")
-                    Text("Quét ngay")
-                        .fontWeight(.semibold)
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 20)
-                .frame(height: 52)
-                .background(Color.accentColor.gradient, in: Capsule())
-                .shadow(color: Color.accentColor.opacity(0.35), radius: 8, y: 4)
-            }
-        }
-        .padding(.trailing, 20)
-        .padding(.bottom, 16)
     }
 }
 
@@ -468,7 +426,7 @@ private struct MoveFolderSheet: View {
                         Label("Không thuộc thư mục", systemImage: "tray")
                         Spacer()
                         if document.folderId == nil {
-                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                            Image(systemName: "checkmark").foregroundStyle(CSTheme.teal)
                         }
                     }
                 }
@@ -482,7 +440,7 @@ private struct MoveFolderSheet: View {
                             Label(folder.name, systemImage: folder.isLocked ? "lock.folder" : "folder")
                             Spacer()
                             if document.folderId == folder.id {
-                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                Image(systemName: "checkmark").foregroundStyle(CSTheme.teal)
                             }
                         }
                     }

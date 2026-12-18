@@ -11,6 +11,7 @@ struct PanadoraScanApp: App {
             ZStack {
                 RootTabView()
                     .environmentObject(store)
+                    .tint(CSTheme.teal)
 
                 if store.settings.appLockEnabled && !isUnlocked {
                     lockOverlay
@@ -37,7 +38,7 @@ struct PanadoraScanApp: App {
         VStack(spacing: 18) {
             Image(systemName: "lock.shield.fill")
                 .font(.system(size: 56))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(CSTheme.teal)
             Text("PanadoraScan đang khóa")
                 .font(.title2.bold())
             Button {
@@ -48,6 +49,7 @@ struct PanadoraScanApp: App {
                     .padding(.vertical, 10)
             }
             .buttonStyle(.borderedProminent)
+            .tint(CSTheme.teal)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThickMaterial)

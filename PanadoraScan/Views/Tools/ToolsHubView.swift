@@ -1,14 +1,17 @@
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
-import VisionKit
 
 struct ToolsHubView: View {
     @EnvironmentObject private var store: DocumentStore
 
-    @State private var showDocScanner = false
+    let onOpenCamera: (CameraCaptureMode) -> Void
+
     @State private var showIDCardSheet = false
     @State private var showQRScanner = false
+    @State private var showIDPhotoView = false
+    @State private var showCounterView = false
+    @State private var showCollageSheet = false
     @State private var showPDFImporter = false
     @State private var showMergeSheet = false
     @State private var showExtractSheet = false
@@ -27,137 +30,80 @@ struct ToolsHubView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    sectionHeader("Quét & Nhập tài liệu")
+                    sectionHeader("Chế độ Quét CamScanner")
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ToolTile(
-                            title: "Quét thông minh",
-                            subtitle: "Tự bắt mép, nhiều trang",
-                            icon: "doc.viewfinder.fill",
-                            color: .blue
-                        ) {
-                            if VNDocumentCameraViewController.isSupported {
-                                showDocScanner = true
-                            } else {
-                                alertMessage = "Thiết bị này không hỗ trợ camera quét tài liệu."
-                            }
+                        ToolTile(title: "Quét thông minh", subtitle: "Camera + Kéo 4 góc", icon: "doc.viewfinder.fill", color: CSTheme.teal) {
+                            onOpenCamera(.document)
                         }
-
-                        ToolTile(
-                            title: "Quét CCCD / Thẻ",
-                            subtitle: "Ghép 2 mặt lên A4",
-                            icon: "person.text.rectangle.fill",
-                            color: .indigo
-                        ) {
+                        ToolTile(title: "Quét CCCD / Thẻ", subtitle: "Ghép 2 mặt lên A4", icon: "person.text.rectangle.fill", color: .indigo) {
                             showIDCardSheet = true
                         }
-
-                        PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
-                            ToolTileLabel(
-                                title: "Ảnh thành PDF",
-                                subtitle: "Chọn nhiều ảnh",
-                                icon: "photo.on.rectangle.angled",
-                                color: .teal
-                            )
+                        ToolTile(title: "Quét Sách 2 trang", subtitle: "Tự cắt đôi Trái/Phải", icon: "book.pages.fill", color: .orange) {
+                            onOpenCamera(.book)
                         }
-
-                        ToolTile(
-                            title: "Nhập file PDF",
-                            subtitle: "Mở PDF từ Tệp",
-                            icon: "folder.badge.plus",
-                            color: .orange
-                        ) {
-                            showPDFImporter = true
+                        ToolTile(title: "Chụp Ảnh Thẻ", subtitle: "Tách nền Trắng/Xanh/Đỏ", icon: "person.crop.square.fill", color: .purple) {
+                            showIDPhotoView = true
+                        }
+                        ToolTile(title: "Chụp Bảng / PPT", subtitle: "Tăng nét chống lóa", icon: "rectangle.on.rectangle", color: .blue) {
+                            onOpenCamera(.whiteboard)
+                        }
+                        ToolTile(title: "Camera Dấu Giờ", subtitle: "Đóng ngày giờ hiện trường", icon: "clock.badge.checkmark", color: .brown) {
+                            onOpenCamera(.watermark)
                         }
                     }
 
-                    sectionHeader("Công cụ PDF & Chữ ký")
+                    sectionHeader("Chuyển đổi & OCR Offline")
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ToolTile(
-                            title: "Gộp PDF / Tài liệu",
-                            subtitle: "Nối nhiều bộ thành 1",
-                            icon: "doc.on.doc.fill",
-                            color: .purple
-                        ) {
-                            showMergeSheet = true
-                        }
-
-                        ToolTile(
-                            title: "Tách trang tài liệu",
-                            subtitle: "Rút trang lẻ ra bộ mới",
-                            icon: "scissors",
-                            color: .pink
-                        ) {
-                            showExtractSheet = true
-                        }
-
-                        ToolTile(
-                            title: "Chữ ký điện tử",
-                            subtitle: "Vẽ & lưu nhiều mẫu",
-                            icon: "signature",
-                            color: .mint
-                        ) {
-                            showSignatureManager = true
-                        }
-
-                        ToolTile(
-                            title: "OCR trích chữ nhanh",
-                            subtitle: "Tiếng Việt offline",
-                            icon: "text.viewfinder",
-                            color: .cyan
-                        ) {
+                        ToolTile(title: "Trích chữ OCR", subtitle: "Tiếng Việt + Đa ngữ", icon: "text.viewfinder", color: .cyan) {
                             showQuickOCRSheet = true
                         }
+                        PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
+                            ToolTileLabel(title: "Ảnh thành PDF", subtitle: "Chọn nhiều ảnh", icon: "photo.on.rectangle.angled", color: .teal)
+                        }
+                        ToolTile(title: "Nhập file PDF", subtitle: "Mở PDF từ Tệp", icon: "folder.badge.plus", color: .red) {
+                            showPDFImporter = true
+                        }
+                        ToolTile(title: "Ghép trang Collage", subtitle: "2×2, 2×3, 3×3 lên A4", icon: "rectangle.grid.2x2.fill", color: .pink) {
+                            showCollageSheet = true
+                        }
                     }
 
-                    sectionHeader("Tiện ích")
+                    sectionHeader("Công cụ PDF & Ký tên")
                     LazyVGrid(columns: columns, spacing: 12) {
-                        ToolTile(
-                            title: "Quét QR / Barcode",
-                            subtitle: "Đọc mã & mở link",
-                            icon: "qrcode.viewfinder",
-                            color: .green
-                        ) {
+                        ToolTile(title: "Gộp PDF / Tài liệu", subtitle: "Nối nhiều bộ thành 1", icon: "doc.on.doc.fill", color: .purple) {
+                            showMergeSheet = true
+                        }
+                        ToolTile(title: "Tách trang tài liệu", subtitle: "Rút trang lẻ ra bộ mới", icon: "scissors", color: .orange) {
+                            showExtractSheet = true
+                        }
+                        ToolTile(title: "Chữ ký điện tử", subtitle: "Vẽ & lưu nhiều mẫu", icon: "signature", color: .mint) {
+                            showSignatureManager = true
+                        }
+                    }
+
+                    sectionHeader("Tiện ích thông minh")
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ToolTile(title: "Đếm vật thể trên ảnh", subtitle: "Chạm đếm & Tự nhận diện", icon: "number.circle.fill", color: .blue) {
+                            showCounterView = true
+                        }
+                        ToolTile(title: "Quét QR / Barcode", subtitle: "Đọc mã & mở link", icon: "qrcode.viewfinder", color: .green) {
                             showQRScanner = true
                         }
                     }
                 }
                 .padding()
             }
-            .navigationTitle("Công cụ")
-            .sheet(isPresented: $showDocScanner) {
-                DocumentScannerView(
-                    onScanComplete: { images in
-                        showDocScanner = false
-                        if !images.isEmpty {
-                            store.createDocument(images: images)
-                            alertMessage = "Đã lưu tài liệu mới gồm \(images.count) trang."
-                        }
-                    },
-                    onCancel: { showDocScanner = false },
-                    onFailure: { err in
-                        showDocScanner = false
-                        alertMessage = err.localizedDescription
-                    }
-                )
-            }
-            .sheet(isPresented: $showIDCardSheet) {
-                IDCardScanSheet()
-            }
-            .sheet(isPresented: $showQRScanner) {
-                QRScannerView()
-            }
-            .sheet(isPresented: $showMergeSheet) {
-                MergeDocumentsSheet()
-            }
-            .sheet(isPresented: $showExtractSheet) {
-                ExtractPagesSheet()
-            }
-            .sheet(isPresented: $showSignatureManager) {
-                SignatureManagerSheet()
-            }
-            .sheet(isPresented: $showQuickOCRSheet) {
-                QuickOCRSheet()
-            }
+            .background(CSTheme.groupedBg)
+            .navigationTitle("Trung tâm Công cụ")
+            .sheet(isPresented: $showIDCardSheet) { IDCardScanSheet() }
+            .sheet(isPresented: $showQRScanner) { QRScannerView() }
+            .sheet(isPresented: $showIDPhotoView) { IDPhotoView() }
+            .sheet(isPresented: $showCounterView) { PhotoCounterView() }
+            .sheet(isPresented: $showCollageSheet) { CollageToolView() }
+            .sheet(isPresented: $showMergeSheet) { MergeDocumentsSheet() }
+            .sheet(isPresented: $showExtractSheet) { ExtractPagesSheet() }
+            .sheet(isPresented: $showSignatureManager) { SignatureManagerSheet() }
+            .sheet(isPresented: $showQuickOCRSheet) { QuickOCRSheet() }
             .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
                 handlePDFImport(result: result)
             }
@@ -247,7 +193,7 @@ private struct ToolTileLabel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .background(CSTheme.cardBg, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -277,7 +223,7 @@ private struct MergeDocumentsSheet: View {
                         } label: {
                             HStack {
                                 Image(systemName: idx != nil ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(idx != nil ? Color.accentColor : .secondary)
+                                    .foregroundStyle(idx != nil ? CSTheme.teal : .secondary)
                                 VStack(alignment: .leading) {
                                     Text(doc.title)
                                         .foregroundStyle(.primary)
@@ -291,7 +237,7 @@ private struct MergeDocumentsSheet: View {
                                         .font(.caption.bold())
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
-                                        .background(Color.accentColor.opacity(0.15))
+                                        .background(CSTheme.teal.opacity(0.15))
                                         .clipShape(Capsule())
                                 }
                             }
@@ -373,7 +319,7 @@ private struct ExtractPagesSheet: View {
                             } label: {
                                 HStack {
                                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(selected ? Color.accentColor : .secondary)
+                                        .foregroundStyle(selected ? CSTheme.teal : .secondary)
                                     if let img = store.pageProcessedImage(for: page) {
                                         Image(uiImage: img)
                                             .resizable()
@@ -485,21 +431,20 @@ private struct QuickOCRSheet: View {
     @State private var showScanner = false
     @State private var recognizedText = ""
     @State private var isProcessing = false
+    @State private var shareURL: URL?
     @State private var copied = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
-                    if VNDocumentCameraViewController.isSupported {
-                        Button {
-                            showScanner = true
-                        } label: {
-                            Label("Chụp quét", systemImage: "camera")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
+                    Button {
+                        showScanner = true
+                    } label: {
+                        Label("Chụp quét", systemImage: "camera")
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.borderedProminent)
 
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
                         Label("Chọn ảnh", systemImage: "photo")
@@ -520,15 +465,28 @@ private struct QuickOCRSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .padding(.horizontal)
 
-                Button {
-                    UIPasteboard.general.string = recognizedText
-                    copied = true
-                } label: {
-                    Label(copied ? "Đã sao chép" : "Sao chép toàn bộ", systemImage: "doc.on.doc")
-                        .frame(maxWidth: .infinity)
+                HStack(spacing: 10) {
+                    Button {
+                        UIPasteboard.general.string = recognizedText
+                        copied = true
+                    } label: {
+                        Label(copied ? "Đã chép" : "Chép", systemImage: "doc.on.doc")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(recognizedText.isEmpty)
+
+                    Button {
+                        if let url = try? DocumentExportService.exportWordDocument(title: "OCR_Text", pagesText: [recognizedText]) {
+                            shareURL = url
+                        }
+                    } label: {
+                        Label("Xuất Word", systemImage: "doc.richtext")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(recognizedText.isEmpty)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(recognizedText.isEmpty)
                 .padding([.horizontal, .bottom])
             }
             .navigationTitle("OCR trích chữ nhanh")
@@ -539,14 +497,13 @@ private struct QuickOCRSheet: View {
                 }
             }
             .sheet(isPresented: $showScanner) {
-                DocumentScannerView(
-                    onScanComplete: { images in
-                        showScanner = false
-                        processImages(images)
-                    },
-                    onCancel: { showScanner = false },
-                    onFailure: { _ in showScanner = false }
-                )
+                CamScannerCameraView(initialMode: .ocr)
+            }
+            .sheet(isPresented: .init(
+                get: { shareURL != nil },
+                set: { if !$0 { shareURL = nil } }
+            )) {
+                if let shareURL { ShareSheet(items: [shareURL]) }
             }
             .onChange(of: selectedPhoto) { item in
                 guard let item else { return }

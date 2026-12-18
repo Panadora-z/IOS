@@ -1,6 +1,7 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import UIKit
+import Vision
 
 enum ImageProcessor {
     private static let context = CIContext(options: [.useSoftwareRenderer: false])
@@ -27,76 +28,88 @@ enum ImageProcessor {
         case .magicColor:
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.28
-            controls.saturation = 1.20
-            controls.brightness = 0.04
-            if let out = controls.outputImage {
-                ciImage = out
-            }
-            let highlightShadow = CIFilter.highlightShadowAdjust()
-            highlightShadow.inputImage = ciImage
-            highlightShadow.highlightAmount = 1.0
-            highlightShadow.shadowAmount = 0.35
-            if let out = highlightShadow.outputImage {
-                ciImage = out
-            }
+            controls.contrast = 1.32
+            controls.saturation = 1.22
+            controls.brightness = 0.05
+            if let out = controls.outputImage { ciImage = out }
+
+            let hs = CIFilter.highlightShadowAdjust()
+            hs.inputImage = ciImage
+            hs.highlightAmount = 1.0
+            hs.shadowAmount = 0.42
+            if let out = hs.outputImage { ciImage = out }
+
             let sharpen = CIFilter.sharpenLuminance()
             sharpen.inputImage = ciImage
-            sharpen.sharpness = 0.55
-            if let out = sharpen.outputImage {
-                ciImage = out
-            }
+            sharpen.sharpness = 0.60
+            if let out = sharpen.outputImage { ciImage = out }
 
         case .blackAndWhite:
             let mono = CIFilter.colorMonochrome()
             mono.inputImage = ciImage
             mono.color = CIColor(red: 0.98, green: 0.98, blue: 0.98)
             mono.intensity = 1.0
-            if let out = mono.outputImage {
-                ciImage = out
-            }
+            if let out = mono.outputImage { ciImage = out }
+
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 2.05
-            controls.brightness = 0.14
+            controls.contrast = 2.15
+            controls.brightness = 0.16
             controls.saturation = 0.0
-            if let out = controls.outputImage {
-                ciImage = out
-            }
+            if let out = controls.outputImage { ciImage = out }
+
             let sharpen = CIFilter.sharpenLuminance()
             sharpen.inputImage = ciImage
-            sharpen.sharpness = 0.70
-            if let out = sharpen.outputImage {
-                ciImage = out
-            }
+            sharpen.sharpness = 0.72
+            if let out = sharpen.outputImage { ciImage = out }
+
+        case .whiteboard:
+            let exp = CIFilter.exposureAdjust()
+            exp.inputImage = ciImage
+            exp.ev = 0.75
+            if let out = exp.outputImage { ciImage = out }
+
+            let controls = CIFilter.colorControls()
+            controls.inputImage = ciImage
+            controls.contrast = 1.55
+            controls.saturation = 1.35
+            controls.brightness = 0.08
+            if let out = controls.outputImage { ciImage = out }
+
+            let sharpen = CIFilter.sharpenLuminance()
+            sharpen.inputImage = ciImage
+            sharpen.sharpness = 0.65
+            if let out = sharpen.outputImage { ciImage = out }
 
         case .grayscale:
             let mono = CIFilter.photoEffectMono()
             mono.inputImage = ciImage
-            if let out = mono.outputImage {
-                ciImage = out
-            }
+            if let out = mono.outputImage { ciImage = out }
+
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.20
-            controls.brightness = 0.03
-            if let out = controls.outputImage {
-                ciImage = out
-            }
+            controls.contrast = 1.24
+            controls.brightness = 0.04
+            if let out = controls.outputImage { ciImage = out }
 
         case .brighten:
             let exposure = CIFilter.exposureAdjust()
             exposure.inputImage = ciImage
-            exposure.ev = 0.55
-            if let out = exposure.outputImage {
-                ciImage = out
-            }
+            exposure.ev = 0.60
+            if let out = exposure.outputImage { ciImage = out }
+
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.12
-            if let out = controls.outputImage {
-                ciImage = out
-            }
+            controls.contrast = 1.15
+            if let out = controls.outputImage { ciImage = out }
+
+        case .highContrast:
+            let controls = CIFilter.colorControls()
+            controls.inputImage = ciImage
+            controls.contrast = 1.65
+            controls.saturation = 1.10
+            controls.brightness = 0.02
+            if let out = controls.outputImage { ciImage = out }
         }
 
         let cleanDegrees = ((rotationDegrees % 360) + 360) % 360
@@ -134,9 +147,263 @@ enum ImageProcessor {
         }
     }
 
-    /// Ghép 2 mặt giấy tờ tùy thân (CCCD / Bằng lái / Hộ chiếu) lên 1 trang A4 chuẩn để in hoặc xuất PDF.
+    // MARK: - Perspective Crop (4 góc kéo tay kiểu CamScanner)
+
+    static func perspectiveCrop(_ image: UIImage, quad: DocumentQuad) -> UIImage {
+        let base = normalizeOrientation(image)
+        guard let ci = CIImage(image: base) else { return base }
+        let ext = ci.extent
+
+        func toCIPoint(_ normTopLeft: CGPoint) -> CGPoint {
+            CGPoint(
+                x: ext.minX + normTopLeft.x * ext.width,
+                y: ext.minY + (1.0 - normTopLeft.y) * ext.height
+            )
+        }
+
+        let filter = CIFilter.perspectiveCorrection()
+        filter.inputImage = ci
+        filter.topLeft = toCIPoint(quad.topLeft)
+        filter.topRight = toCIPoint(quad.topRight)
+        filter.bottomRight = toCIPoint(quad.bottomRight)
+        filter.bottomLeft = toCIPoint(quad.bottomLeft)
+
+        guard let output = filter.outputImage,
+              !output.extent.isEmpty,
+              let cg = context.createCGImage(output, from: output.extent) else {
+            return base
+        }
+        return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
+    }
+
+    static func detectDocumentQuad(in image: UIImage) async -> DocumentQuad? {
+        let base = normalizeOrientation(image)
+        guard let cg = base.cgImage else { return nil }
+
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let req = VNDetectRectanglesRequest { request, _ in
+                    guard let obs = (request.results as? [VNRectangleObservation])?.first else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    let quad = DocumentQuad(
+                        topLeft: CGPoint(x: obs.topLeft.x, y: 1.0 - obs.topLeft.y),
+                        topRight: CGPoint(x: obs.topRight.x, y: 1.0 - obs.topRight.y),
+                        bottomRight: CGPoint(x: obs.bottomRight.x, y: 1.0 - obs.bottomRight.y),
+                        bottomLeft: CGPoint(x: obs.bottomLeft.x, y: 1.0 - obs.bottomLeft.y)
+                    )
+                    continuation.resume(returning: quad)
+                }
+                req.minimumAspectRatio = 0.25
+                req.maximumAspectRatio = 1.0
+                req.minimumSize = 0.20
+                req.maximumObservations = 1
+                let handler = VNImageRequestHandler(cgImage: cg, options: [:])
+                do {
+                    try handler.perform([req])
+                } catch {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
+    // MARK: - Book Spread Split (Cắt đôi trang sách trái / phải)
+
+    static func splitBookSpread(_ image: UIImage) -> [UIImage] {
+        let base = normalizeOrientation(image)
+        guard let cg = base.cgImage else { return [base] }
+        let w = cg.width
+        let h = cg.height
+        guard w > h * Int(1.05) || w >= 200 else {
+            // Dù dọc hay ngang vẫn cắt đôi theo chiều dọc
+            return splitVerticalHalves(cg: cg)
+        }
+        return splitVerticalHalves(cg: cg)
+    }
+
+    private static func splitVerticalHalves(cg: CGImage) -> [UIImage] {
+        let halfW = cg.width / 2
+        let h = cg.height
+        var results: [UIImage] = []
+        if let leftCG = cg.cropping(to: CGRect(x: 0, y: 0, width: halfW, height: h)) {
+            results.append(UIImage(cgImage: leftCG, scale: 1.0, orientation: .up))
+        }
+        if let rightCG = cg.cropping(to: CGRect(x: halfW, y: 0, width: cg.width - halfW, height: h)) {
+            results.append(UIImage(cgImage: rightCG, scale: 1.0, orientation: .up))
+        }
+        return results.isEmpty ? [UIImage(cgImage: cg)] : results
+    }
+
+    // MARK: - ID Photo Segmentation (Tách nền ảnh thẻ bằng Vision offline)
+
+    static func generateIDPhoto(
+        from image: UIImage,
+        background: IDPhotoBackground,
+        ratio: IDPhotoSizePreset
+    ) async -> UIImage {
+        let base = normalizeOrientation(image)
+        guard let cgImage = base.cgImage else { return base }
+
+        let segmented: UIImage = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let req = VNGeneratePersonSegmentationRequest()
+                req.qualityLevel = .accurate
+                req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                do {
+                    try handler.perform([req])
+                    guard let maskBuffer = req.results?.first?.pixelBuffer,
+                          let inputCI = CIImage(image: base) else {
+                        continuation.resume(returning: base)
+                        return
+                    }
+                    let rawMask = CIImage(cvPixelBuffer: maskBuffer)
+                    let scaleX = inputCI.extent.width / rawMask.extent.width
+                    let scaleY = inputCI.extent.height / rawMask.extent.height
+                    let scaledMask = rawMask.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+
+                    let bgColor: CIColor
+                    switch background {
+                    case .white: bgColor = CIColor(red: 1.0, green: 1.0, blue: 1.0)
+                    case .blue: bgColor = CIColor(red: 0.14, green: 0.49, blue: 0.88)
+                    case .red: bgColor = CIColor(red: 0.82, green: 0.14, blue: 0.16)
+                    }
+                    let bgCI = CIImage(color: bgColor).cropped(to: inputCI.extent)
+
+                    let blend = CIFilter.blendWithMask()
+                    blend.inputImage = inputCI
+                    blend.backgroundImage = bgCI
+                    blend.maskImage = scaledMask
+
+                    if let out = blend.outputImage,
+                       let outCG = context.createCGImage(out, from: inputCI.extent) {
+                        continuation.resume(returning: UIImage(cgImage: outCG, scale: 1.0, orientation: .up))
+                    } else {
+                        continuation.resume(returning: base)
+                    }
+                } catch {
+                    continuation.resume(returning: base)
+                }
+            }
+        }
+
+        return cropToAspect(segmented, targetAspect: ratio.aspectRatio)
+    }
+
+    static func composeIDPhotoSheet(singlePhoto: UIImage, countPerRow: Int = 3, rows: Int = 3) -> UIImage {
+        let sheetSize = CGSize(width: 1240, height: 1754) // A4
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: sheetSize, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: sheetSize))
+
+            let margin: CGFloat = 70
+            let spacing: CGFloat = 34
+            let cellW = (sheetSize.width - 2 * margin - CGFloat(countPerRow - 1) * spacing) / CGFloat(countPerRow)
+            let aspect = singlePhoto.size.height / max(1, singlePhoto.size.width)
+            let cellH = cellW * aspect
+
+            for r in 0..<rows {
+                for c in 0..<countPerRow {
+                    let y = margin + CGFloat(r) * (cellH + spacing)
+                    if y + cellH > sheetSize.height - margin { continue }
+                    let rect = CGRect(
+                        x: margin + CGFloat(c) * (cellW + spacing),
+                        y: y,
+                        width: cellW,
+                        height: cellH
+                    )
+                    singlePhoto.draw(in: rect)
+                    ctx.cgContext.setStrokeColor(UIColor.systemGray4.cgColor)
+                    ctx.cgContext.setLineWidth(1)
+                    ctx.cgContext.stroke(rect)
+                }
+            }
+        }
+    }
+
+    private static func cropToAspect(_ image: UIImage, targetAspect: CGFloat) -> UIImage {
+        guard let cg = image.cgImage else { return image }
+        let w = CGFloat(cg.width)
+        let h = CGFloat(cg.height)
+        let currentAspect = w / max(1, h)
+        var cropRect = CGRect(x: 0, y: 0, width: w, height: h)
+        if currentAspect > targetAspect {
+            let newW = h * targetAspect
+            cropRect = CGRect(x: (w - newW) / 2, y: 0, width: newW, height: h)
+        } else {
+            let newH = w / targetAspect
+            cropRect = CGRect(x: 0, y: max(0, (h - newH) * 0.25), width: w, height: newH)
+        }
+        guard let cropped = cg.cropping(to: cropRect) else { return image }
+        return UIImage(cgImage: cropped, scale: 1.0, orientation: .up)
+    }
+
+    // MARK: - Watermark Camera Stamp (Đóng dấu thời gian + ghi chú)
+
+    static func burnTimestampWatermark(_ image: UIImage, note: String) -> UIImage {
+        let base = normalizeOrientation(image)
+        let size = base.size
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            base.draw(in: CGRect(origin: .zero, size: size))
+
+            let df = DateFormatter()
+            df.dateFormat = "dd/MM/yyyy HH:mm:ss"
+            let timeStr = df.string(from: Date())
+            let cleanNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fullText = cleanNote.isEmpty ? "PanadoraScan • \(timeStr)" : "\(timeStr)\n\(cleanNote)"
+
+            let fontSize = max(24, size.width * 0.032)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: fontSize, weight: .bold),
+                .foregroundColor: UIColor.white,
+                .shadow: {
+                    let s = NSShadow()
+                    s.shadowColor = UIColor.black.withAlphaComponent(0.75)
+                    s.shadowBlurRadius = 4
+                    s.shadowOffset = CGSize(width: 1, height: 1)
+                    return s
+                }()
+            ]
+            let ns = fullText as NSString
+            let textSize = ns.boundingRect(
+                with: CGSize(width: size.width * 0.88, height: size.height * 0.3),
+                options: .usesLineFragmentOrigin,
+                attributes: attrs,
+                context: nil
+            ).size
+
+            let pad = max(20, size.width * 0.03)
+            let bgRect = CGRect(
+                x: pad * 0.6,
+                y: size.height - textSize.height - pad * 1.4,
+                width: textSize.width + pad,
+                height: textSize.height + pad * 0.8
+            )
+            UIColor.black.withAlphaComponent(0.45).setFill()
+            UIBezierPath(roundedRect: bgRect, cornerRadius: 12).fill()
+
+            ns.draw(
+                in: CGRect(
+                    x: bgRect.minX + pad * 0.5,
+                    y: bgRect.minY + pad * 0.4,
+                    width: textSize.width + 4,
+                    height: textSize.height + 4
+                ),
+                withAttributes: attrs
+            )
+        }
+    }
+
+    // MARK: - ID Card & Collage A4
+
     static func composeIDCardA4(front: UIImage, back: UIImage) -> UIImage {
-        let pageSize = CGSize(width: 1240, height: 1754) // A4 ~150 DPI
+        let pageSize = CGSize(width: 1240, height: 1754)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: pageSize, format: format).image { ctx in
@@ -163,6 +430,35 @@ enum ImageProcessor {
         }
     }
 
+    static func composeCollageA4(images: [UIImage], layout: CollageLayoutOption) -> UIImage {
+        let pageSize = CGSize(width: 1240, height: 1754)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: pageSize, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: pageSize))
+
+            let margin: CGFloat = 48
+            let gap: CGFloat = 28
+            let cols = layout.cols
+            let rows = layout.rows
+            let cellW = (pageSize.width - 2 * margin - CGFloat(cols - 1) * gap) / CGFloat(cols)
+            let cellH = (pageSize.height - 2 * margin - CGFloat(rows - 1) * gap) / CGFloat(rows)
+
+            for idx in 0..<min(images.count, layout.capacity) {
+                let r = idx / cols
+                let c = idx % cols
+                let rect = CGRect(
+                    x: margin + CGFloat(c) * (cellW + gap),
+                    y: margin + CGFloat(r) * (cellH + gap),
+                    width: cellW,
+                    height: cellH
+                )
+                drawAspectFit(images[idx], in: rect, context: ctx.cgContext)
+            }
+        }
+    }
+
     private static func drawAspectFit(_ image: UIImage, in box: CGRect, context: CGContext) {
         let img = normalizeOrientation(image)
         guard img.size.width > 0, img.size.height > 0 else { return }
@@ -180,7 +476,8 @@ enum ImageProcessor {
         context.stroke(rect)
     }
 
-    /// Ghép nhiều trang thành 1 ảnh dài theo chiều dọc.
+    // MARK: - Long Image & Signature & Stamp
+
     static func stitchLongImage(pages: [UIImage], targetWidth: CGFloat = 1240, spacing: CGFloat = 20) -> UIImage? {
         let normalized = pages.map { normalizeOrientation($0) }.filter { $0.size.width > 0 && $0.size.height > 0 }
         guard !normalized.isEmpty else { return nil }
@@ -202,7 +499,6 @@ enum ImageProcessor {
         }
     }
 
-    /// Dán chữ ký lên trang tài liệu theo tọa độ chuẩn hóa [0...1].
     static func bakeSignature(base: UIImage, signature: UIImage, normalizedFrame: CGRect) -> UIImage {
         let normalizedBase = normalizeOrientation(base)
         let size = normalizedBase.size
@@ -217,6 +513,25 @@ enum ImageProcessor {
                 height: normalizedFrame.size.height * size.height
             )
             signature.draw(in: sigRect)
+        }
+    }
+
+    static func makeStampImage(text: String, color: UIColor) -> UIImage {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = clean.isEmpty ? "ĐÃ DUYỆT" : clean.uppercased()
+        let font = UIFont.systemFont(ofSize: 44, weight: .black)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        let textSize = (label as NSString).size(withAttributes: attrs)
+        let size = CGSize(width: textSize.width + 48, height: textSize.height + 32)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let box = CGRect(origin: .zero, size: size).insetBy(dx: 4, dy: 4)
+            color.setStroke()
+            let path = UIBezierPath(roundedRect: box, cornerRadius: 10)
+            path.lineWidth = 6
+            path.stroke()
+            (label as NSString).draw(at: CGPoint(x: 24, y: 16), withAttributes: attrs)
         }
     }
 }

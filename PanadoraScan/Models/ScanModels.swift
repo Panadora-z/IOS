@@ -4,18 +4,22 @@ enum ScanFilterType: String, Codable, CaseIterable, Identifiable {
     case original
     case magicColor
     case blackAndWhite
+    case whiteboard
     case grayscale
     case brighten
+    case highContrast
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .original: return "Ảnh gốc"
-        case .magicColor: return "Tăng nét màu"
+        case .magicColor: return "Siêu nét"
         case .blackAndWhite: return "Đen trắng"
+        case .whiteboard: return "Bảng / PPT"
         case .grayscale: return "Thang xám"
         case .brighten: return "Làm sáng"
+        case .highContrast: return "Tương phản"
         }
     }
 
@@ -24,10 +28,82 @@ enum ScanFilterType: String, Codable, CaseIterable, Identifiable {
         case .original: return "photo"
         case .magicColor: return "wand.and.stars"
         case .blackAndWhite: return "circle.lefthalf.filled"
+        case .whiteboard: return "rectangle.on.rectangle"
         case .grayscale: return "camera.filters"
         case .brighten: return "sun.max"
+        case .highContrast: return "slider.horizontal.3"
         }
     }
+}
+
+struct DocumentQuad: Codable, Hashable {
+    var topLeft: CGPoint
+    var topRight: CGPoint
+    var bottomRight: CGPoint
+    var bottomLeft: CGPoint
+
+    static let full = DocumentQuad(
+        topLeft: CGPoint(x: 0.08, y: 0.08),
+        topRight: CGPoint(x: 0.92, y: 0.08),
+        bottomRight: CGPoint(x: 0.92, y: 0.92),
+        bottomLeft: CGPoint(x: 0.08, y: 0.92)
+    )
+}
+
+enum IDPhotoBackground: String, CaseIterable, Identifiable {
+    case white = "Nền Trắng"
+    case blue = "Nền Xanh"
+    case red = "Nền Đỏ"
+
+    var id: String { rawValue }
+}
+
+enum IDPhotoSizePreset: String, CaseIterable, Identifiable {
+    case size3x4 = "3 × 4 cm"
+    case size4x6 = "4 × 6 cm"
+    case size2x2Inch = "2 × 2 inch (Visa)"
+
+    var id: String { rawValue }
+
+    var aspectRatio: CGFloat {
+        switch self {
+        case .size3x4: return 3.0 / 4.0
+        case .size4x6: return 4.0 / 6.0
+        case .size2x2Inch: return 1.0
+        }
+    }
+}
+
+enum CollageLayoutOption: String, CaseIterable, Identifiable {
+    case grid1x2 = "1 × 2 (2 trang ngang)"
+    case grid2x1 = "2 × 1 (2 trang dọc)"
+    case grid2x2 = "2 × 2 (4 trang / A4)"
+    case grid2x3 = "2 × 3 (6 trang / A4)"
+    case grid3x3 = "3 × 3 (9 trang / A4)"
+
+    var id: String { rawValue }
+
+    var rows: Int {
+        switch self {
+        case .grid1x2: return 1
+        case .grid2x1: return 2
+        case .grid2x2: return 2
+        case .grid2x3: return 3
+        case .grid3x3: return 3
+        }
+    }
+
+    var cols: Int {
+        switch self {
+        case .grid1x2: return 2
+        case .grid2x1: return 1
+        case .grid2x2: return 2
+        case .grid2x3: return 2
+        case .grid3x3: return 3
+        }
+    }
+
+    var capacity: Int { rows * cols }
 }
 
 enum PDFPaperSize: String, Codable, CaseIterable, Identifiable {
@@ -65,7 +141,7 @@ enum PDFQuality: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .high: return "Nét cao (92%)"
         case .medium: return "Cân bằng (72%)"
-        case .compact: return "Nhẹ dung lượng (50%)"
+        case .compact: return "Siêu nhẹ (48%)"
         }
     }
 
@@ -73,7 +149,7 @@ enum PDFQuality: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .high: return 0.92
         case .medium: return 0.72
-        case .compact: return 0.50
+        case .compact: return 0.48
         }
     }
 }
@@ -125,7 +201,7 @@ struct ScanFolder: Identifiable, Codable, Hashable {
     var name: String
     var createdAt: Date = Date()
     var isLocked: Bool = false
-    var colorHex: String = "#147AF5"
+    var colorHex: String = "#19BC9C"
 }
 
 struct ScanPage: Identifiable, Codable, Hashable {

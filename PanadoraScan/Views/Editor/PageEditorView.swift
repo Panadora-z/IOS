@@ -15,6 +15,8 @@ struct PageEditorView: View {
     @State private var showNewSignatureCanvas = false
     @State private var showAppendScanner = false
     @State private var showReorderSheet = false
+    @State private var showPerspectiveCrop = false
+    @State private var showMarkupEditor = false
     @State private var appendPhotoItems: [PhotosPickerItem] = []
 
     // Placing signature overlay state
@@ -24,6 +26,7 @@ struct PageEditorView: View {
 
     // Share / status alerts
     @State private var shareURL: URL?
+    @State private var isConverting = false
     @State private var alertMessage: String?
 
     private var document: ScanDocument? {
@@ -59,19 +62,24 @@ struct PageEditorView: View {
                         }
                     }
                 }
+                .overlay {
+                    if isConverting {
+                        ProgressView("Đang chuyển đổi tài liệu...")
+                            .padding(18)
+                            .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                }
                 .navigationTitle(doc.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
                         Menu {
-                            Button {
-                                if VNDocumentCameraViewController.isSupported {
+                            if VNDocumentCameraViewController.isSupported {
+                                Button {
                                     showAppendScanner = true
-                                } else {
-                                    alertMessage = "Thiết bị không hỗ trợ camera quét tài liệu."
+                                } label: {
+                                    Label("Quét thêm trang", systemImage: "camera")
                                 }
-                            } label: {
-                                Label("Quét thêm trang", systemImage: "camera")
                             }
 
                             Button {
@@ -85,13 +93,31 @@ struct PageEditorView: View {
                             Button {
                                 showExportPDFSheet = true
                             } label: {
-                                Label("Xuất PDF (có mật khẩu/khổ giấy)", systemImage: "doc.richtext")
+                                Label("Xuất PDF (Nén / Mật khẩu)", systemImage: "doc.richtext")
+                            }
+
+                            Button {
+                                exportToWord(doc: doc)
+                            } label: {
+                                Label("Xuất sang Word (.rtf/.doc)", systemImage: "doc.text")
+                            }
+
+                            Button {
+                                exportToExcel(doc: doc)
+                            } label: {
+                                Label("Xuất bảng Excel (.csv)", systemImage: "tablecells")
                             }
 
                             Button {
                                 exportLongImage(doc: doc)
                             } label: {
                                 Label("Xuất 1 ảnh dài", systemImage: "rectangle.split.1x2")
+                            }
+
+                            Button {
+                                printViaAirPrint(doc: doc)
+                            } label: {
+                                Label("In tài liệu (AirPrint)", systemImage: "printer")
                             }
 
                             Button {
@@ -118,6 +144,28 @@ struct PageEditorView: View {
                 .sheet(isPresented: $showExportPDFSheet) {
                     ExportPDFSheet(document: doc) { url in
                         shareURL = url
+                    }
+                }
+                .sheet(isPresented: $showPerspectiveCrop) {
+                    if let page = currentPage,
+                       let orig = store.pageOriginalImage(for: page) ?? store.pageProcessedImage(for: page) {
+                        PerspectiveCropView(
+                            sourceImage: orig,
+                            initialFilter: page.filter,
+                            confirmButtonTitle: "Áp dụng"
+                        ) {
+                            showPerspectiveCrop = false
+                        } onConfirm: { updated, _ in
+                            store.replaceProcessedPage(documentId: doc.id, pageId: page.id, image: updated)
+                            showPerspectiveCrop = false
+                        }
+                    }
+                }
+                .sheet(isPresented: $showMarkupEditor) {
+                    if let page = currentPage, let base = store.pageProcessedImage(for: page) {
+                        PageMarkupView(baseImage: base) { rendered in
+                            store.replaceProcessedPage(documentId: doc.id, pageId: page.id, image: rendered)
+                        }
                     }
                 }
                 .sheet(isPresented: $showSignaturePicker) {
@@ -216,7 +264,7 @@ struct PageEditorView: View {
                                     .frame(width: sigW, height: sigH)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 4)
-                                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [4]))
+                                            .stroke(CSTheme.teal, style: StrokeStyle(lineWidth: 1.5, dash: [4]))
                                     )
                                     .position(
                                         x: geo.size.width / 2 + sigOffset.width,
@@ -236,7 +284,6 @@ struct PageEditorView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Thumbnail strip
             if doc.pages.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -264,7 +311,7 @@ struct PageEditorView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 6)
-                                        .stroke(selectedPageIndex == idx ? Color.accentColor : Color.clear, lineWidth: 2.5)
+                                        .stroke(selectedPageIndex == idx ? CSTheme.teal : Color.clear, lineWidth: 2.5)
                                 )
                             }
                         }
@@ -295,7 +342,7 @@ struct PageEditorView: View {
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(isSelected ? Color.accentColor : Color.secondary.opacity(0.14))
+                            .background(isSelected ? CSTheme.teal : Color.secondary.opacity(0.14))
                             .foregroundStyle(isSelected ? .white : .primary)
                             .clipShape(Capsule())
                     }
@@ -308,67 +355,70 @@ struct PageEditorView: View {
     }
 
     private func bottomToolbar(doc: ScanDocument) -> some View {
-        HStack {
-            Button {
-                guard let page = currentPage else { return }
-                store.updatePageAppearance(
-                    documentId: doc.id,
-                    pageId: page.id,
-                    filter: page.filter,
-                    rotationDegrees: page.rotationDegrees + 90
-                )
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "rotate.right")
-                    Text("Xoay").font(.caption2)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                toolbarAction(icon: "crop", title: "Cắt góc") {
+                    showPerspectiveCrop = true
                 }
-            }
-            .frame(maxWidth: .infinity)
 
-            Button {
-                showOCRSheet = true
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "text.viewfinder")
-                    Text("OCR chữ").font(.caption2)
+                toolbarAction(icon: "rotate.right", title: "Xoay") {
+                    guard let page = currentPage else { return }
+                    store.updatePageAppearance(
+                        documentId: doc.id,
+                        pageId: page.id,
+                        filter: page.filter,
+                        rotationDegrees: page.rotationDegrees + 90
+                    )
                 }
-            }
-            .frame(maxWidth: .infinity)
 
-            Button {
-                showSignaturePicker = true
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "signature")
-                    Text("Chữ ký").font(.caption2)
+                toolbarAction(icon: "eraser.fill", title: "Xóa/Mộc") {
+                    showMarkupEditor = true
                 }
-            }
-            .frame(maxWidth: .infinity)
 
-            PhotosPicker(selection: $appendPhotoItems, maxSelectionCount: 15, matching: .images) {
-                VStack(spacing: 4) {
-                    Image(systemName: "plus.rectangle.on.rectangle")
-                    Text("Thêm ảnh").font(.caption2)
+                toolbarAction(icon: "text.viewfinder", title: "OCR chữ") {
+                    showOCRSheet = true
                 }
-            }
-            .frame(maxWidth: .infinity)
 
-            Button(role: .destructive) {
-                guard let page = currentPage else { return }
-                store.deletePage(documentId: doc.id, pageId: page.id)
-                if selectedPageIndex >= max(1, doc.pages.count - 1) {
-                    selectedPageIndex = max(0, doc.pages.count - 2)
+                toolbarAction(icon: "signature", title: "Chữ ký") {
+                    showSignaturePicker = true
                 }
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "trash")
-                    Text("Xóa trang").font(.caption2)
+
+                PhotosPicker(selection: $appendPhotoItems, maxSelectionCount: 15, matching: .images) {
+                    VStack(spacing: 4) {
+                        Image(systemName: "plus.rectangle.on.rectangle")
+                        Text("Thêm ảnh").font(.caption2)
+                    }
+                    .frame(minWidth: 50)
+                }
+
+                Button(role: .destructive) {
+                    guard let page = currentPage else { return }
+                    store.deletePage(documentId: doc.id, pageId: page.id)
+                    if selectedPageIndex >= max(1, doc.pages.count - 1) {
+                        selectedPageIndex = max(0, doc.pages.count - 2)
+                    }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "trash")
+                        Text("Xóa trang").font(.caption2)
+                    }
+                    .frame(minWidth: 50)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
         }
-        .padding(.vertical, 8)
         .background(.bar)
+    }
+
+    private func toolbarAction(icon: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                Text(title).font(.caption2)
+            }
+            .frame(minWidth: 50)
+        }
     }
 
     private var signaturePlacementControls: some View {
@@ -408,12 +458,10 @@ struct PageEditorView: View {
               let base = store.pageProcessedImage(for: page),
               let sig = placingSignature else { return }
 
-        // Tính tỷ lệ khung chữ ký chuẩn hóa [0..1] từ offset trung tâm
         let sigWFrac = sigWidthFraction
         let aspect = (sig.size.height / max(1, sig.size.width)) * (base.size.width / max(1, base.size.height))
         let sigHFrac = sigWFrac * aspect
 
-        // Chuyển offset màn hình tương đối (khoảng ~320pt preview width) thành dịch chuyển chuẩn hóa
         let normCenterX = 0.5 + (sigOffset.width / 320.0)
         let normCenterY = 0.5 + (sigOffset.height / 440.0)
         let frame = CGRect(
@@ -427,6 +475,48 @@ struct PageEditorView: View {
         placingSignature = nil
     }
 
+    private func exportToWord(doc: ScanDocument) {
+        isConverting = true
+        let lang = store.settings.defaultOCRLanguage
+        Task {
+            var texts: [String] = []
+            for p in doc.pages {
+                if !p.ocrText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    texts.append(p.ocrText)
+                } else if let img = store.pageProcessedImage(for: p) {
+                    let t = await OCRService.recognizeText(in: img, language: lang)
+                    store.updatePageOCR(documentId: doc.id, pageId: p.id, text: t)
+                    texts.append(t)
+                }
+            }
+            isConverting = false
+            do {
+                shareURL = try DocumentExportService.exportWordDocument(title: doc.title, pagesText: texts)
+            } catch {
+                alertMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func exportToExcel(doc: ScanDocument) {
+        guard let page = currentPage, let img = store.pageProcessedImage(for: page) else { return }
+        isConverting = true
+        let lang = store.settings.defaultOCRLanguage
+        Task {
+            let rows = await OCRService.recognizeTableRows(in: img, language: lang)
+            isConverting = false
+            guard !rows.isEmpty else {
+                alertMessage = "Không phát hiện được bảng/chữ nào trên trang hiện tại."
+                return
+            }
+            do {
+                shareURL = try DocumentExportService.exportExcelCSV(title: doc.title, rows: rows)
+            } catch {
+                alertMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func exportLongImage(doc: ScanDocument) {
         let images = doc.pages.compactMap { store.pageProcessedImage(for: $0) }
         guard let longImg = ImageProcessor.stitchLongImage(pages: images),
@@ -437,6 +527,21 @@ struct PageEditorView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_Long.jpg")
         try? data.write(to: url, options: [.atomic])
         shareURL = url
+    }
+
+    private func printViaAirPrint(doc: ScanDocument) {
+        let images = doc.pages.compactMap { store.pageProcessedImage(for: $0) }
+        do {
+            let url = try PDFService.generatePDF(
+                images: images,
+                paperSize: store.settings.defaultPaperSize,
+                quality: .high,
+                filename: doc.title
+            )
+            DocumentExportService.printPDF(url: url, jobName: doc.title)
+        } catch {
+            alertMessage = error.localizedDescription
+        }
     }
 
     private func saveCurrentPageToPhotos() {
@@ -506,12 +611,12 @@ private struct OCRDetailSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .padding(.horizontal)
 
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Button {
                         UIPasteboard.general.string = text
                         copied = true
                     } label: {
-                        Label(copied ? "Đã chép" : "Sao chép", systemImage: "doc.on.doc")
+                        Label(copied ? "Đã chép" : "Chép", systemImage: "doc.on.doc")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
@@ -521,7 +626,17 @@ private struct OCRDetailSheet: View {
                         try? text.write(to: url, atomically: true, encoding: .utf8)
                         shareURL = url
                     } label: {
-                        Label("Xuất .TXT", systemImage: "square.and.arrow.up")
+                        Label(".TXT", systemImage: "doc.text")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        if let url = try? DocumentExportService.exportWordDocument(title: "OCR_Export", pagesText: [text]) {
+                            shareURL = url
+                        }
+                    } label: {
+                        Label("Word", systemImage: "doc.richtext")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -580,20 +695,30 @@ private struct ExportPDFSheet: View {
     @State private var quality: PDFQuality = .high
     @State private var password: String = ""
     @State private var customWatermark: String = ""
+    @State private var estimatedBytes: Int64?
     @State private var errorMsg: String?
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Định dạng PDF") {
+                Section("Định dạng & Nén PDF") {
                     Picker("Khổ giấy", selection: $paperSize) {
                         ForEach(PDFPaperSize.allCases) { size in
                             Text(size.title).tag(size)
                         }
                     }
-                    Picker("Chất lượng nén", selection: $quality) {
+                    Picker("Mức nén / Chất lượng", selection: $quality) {
                         ForEach(PDFQuality.allCases) { q in
                             Text(q.title).tag(q)
+                        }
+                    }
+                    if let bytes = estimatedBytes {
+                        HStack {
+                            Text("Dung lượng dự kiến")
+                            Spacer()
+                            Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                                .foregroundStyle(CSTheme.tealDark)
+                                .fontWeight(.semibold)
                         }
                     }
                 }
@@ -613,7 +738,7 @@ private struct ExportPDFSheet: View {
                     }
                 }
             }
-            .navigationTitle("Xuất PDF")
+            .navigationTitle("Xuất & Nén PDF")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -623,13 +748,27 @@ private struct ExportPDFSheet: View {
             .onAppear {
                 paperSize = store.settings.defaultPaperSize
                 quality = store.settings.defaultPDFQuality
+                estimateSize()
             }
+            .onChange(of: quality) { _ in estimateSize() }
+            .onChange(of: paperSize) { _ in estimateSize() }
             .alert("Lỗi", isPresented: .constant(errorMsg != nil)) {
                 Button("OK") { errorMsg = nil }
             } message: {
                 Text(errorMsg ?? "")
             }
         }
+    }
+
+    private func estimateSize() {
+        let imgs = document.pages.compactMap { store.pageProcessedImage(for: $0) }
+        var sum: Int64 = 0
+        for img in imgs {
+            if let data = img.jpegData(compressionQuality: quality.jpegQuality) {
+                sum += Int64(data.count)
+            }
+        }
+        estimatedBytes = sum + 4096
     }
 
     private func exportPDF() {
