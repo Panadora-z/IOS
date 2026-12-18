@@ -92,7 +92,7 @@ struct SettingsView: View {
                 }
 
                 Section("Thông tin") {
-                    LabeledContent("Phiên bản", value: "1.0.0")
+                    LabeledContent("Phiên bản", value: appVersionDisplay)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Chế độ hoạt động")
                         Text("100% Offline • Không quảng cáo • Không watermark")
@@ -117,6 +117,12 @@ struct SettingsView: View {
             } message: {
                 Text(alertMessage ?? "")
             }
+    }
+
+    private var appVersionDisplay: String {
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.1"
+        let bld = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "\(ver) (Build \(bld))"
     }
 
     private func exportBackup() {

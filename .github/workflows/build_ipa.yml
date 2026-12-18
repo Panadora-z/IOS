@@ -26,21 +26,30 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
 
       - name: Package IPA
+        id: pkg
         run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PanadoraScan.app"
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          BLD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+          IPA_NAME="PanadoraScan_${VER}_b${BLD}.ipa"
           mkdir -p out/Payload
-          cp -R build/Build/Products/Release-iphoneos/PanadoraScan.app out/Payload/
+          cp -R "$APP_PATH" out/Payload/
           cd out
-          zip -r -y ../PanadoraScan_1.0.0.ipa Payload
-          ls -lh ../PanadoraScan_1.0.0.ipa
+          zip -r -y "../${IPA_NAME}" Payload
+          cd ..
+          ls -lh "$IPA_NAME"
+          echo "ipa_name=$IPA_NAME" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=PanadoraScan_${VER}_b${BLD}_ipa" >> "$GITHUB_OUTPUT"
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PanadoraScan_1.0.0_ipa
-          path: PanadoraScan_1.0.0.ipa
+          name: ${{ steps.pkg.outputs.artifact_name }}
+          path: ${{ steps.pkg.outputs.ipa_name }}
