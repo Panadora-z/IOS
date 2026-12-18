@@ -9,12 +9,25 @@ struct HomeView: View {
     let onOpenAllTools: () -> Void
     let onOpenDocument: (UUID) -> Void
 
+    private enum ActiveSheet: Identifiable {
+        case pdfPicker
+        case webToPDF
+        case share(URL)
+
+        var id: String {
+            switch self {
+            case .pdfPicker: return "pdfPicker"
+            case .webToPDF: return "webToPDF"
+            case .share(let u): return "share_\(u.absoluteString)"
+            }
+        }
+    }
+
     @State private var searchText = ""
     @State private var showPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
-    @State private var showPDFImporter = false
-    @State private var showWebToPDF = false
-    @State private var shareURL: URL?
+    @State private var activeSheet: ActiveSheet?
+    @State private var isImporting = false
     @State private var renamingDoc: ScanDocument?
     @State private var renameInput = ""
     @State private var deletingDoc: ScanDocument?
@@ -55,20 +68,18 @@ struct HomeView: View {
             }
             .background(CSTheme.groupedBg)
         }
-        .toolbar(.hidden, for: .navigationBar)
-        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 30, matching: .images)
-        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
-            do {
-                let url = try result.get()
-                let pages = try PDFService.importPDF(from: url)
-                let name = url.deletingPathExtension().lastPathComponent
-                store.createDocument(title: name, images: pages, filter: .original)
-            } catch {
-                alertMessage = error.localizedDescription
+        .overlay {
+            if isImporting {
+                ProgressView("Đang nhập tài liệu...")
+                    .padding(18)
+                    .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
         }
+        .toolbar(.hidden, for: .navigationBar)
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 30, matching: .images)
         .onChange(of: photoItems) { items in
             guard !items.isEmpty else { return }
+            isImporting = true
             Task {
                 var imgs: [UIImage] = []
                 for item in items {
@@ -77,20 +88,30 @@ struct HomeView: View {
                         imgs.append(img)
                     }
                 }
-                if !imgs.isEmpty {
-                    store.createDocument(images: imgs)
-                }
                 photoItems = []
+                isImporting = false
+                if !imgs.isEmpty {
+                    let doc = store.createDocument(images: imgs)
+                    onOpenDocument(doc.id)
+                }
             }
         }
-        .sheet(isPresented: $showWebToPDF) {
-            WebToPDFView()
-        }
-        .sheet(isPresented: .init(
-            get: { shareURL != nil },
-            set: { if !$0 { shareURL = nil } }
-        )) {
-            if let shareURL { ShareSheet(items: [shareURL]) }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .pdfPicker:
+                DocumentPickerView(contentTypes: [.pdf, .image], allowsMultipleSelection: false) { urls in
+                    activeSheet = nil
+                    if let first = urls.first {
+                        importExternalFile(first)
+                    }
+                } onCancel: {
+                    activeSheet = nil
+                }
+            case .webToPDF:
+                WebToPDFView()
+            case .share(let url):
+                ShareSheet(items: [url])
+            }
         }
         .alert("Đổi tên tài liệu", isPresented: .init(
             get: { renamingDoc != nil },
@@ -123,7 +144,10 @@ struct HomeView: View {
         } message: {
             Text(deletingDoc?.title ?? "")
         }
-        .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
+        .alert("Thông báo", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
             Button("OK") { alertMessage = nil }
         } message: {
             Text(alertMessage ?? "")
@@ -191,7 +215,7 @@ struct HomeView: View {
                 onOpenCamera(.document)
             }
             diamondButton(title: "Nhập PDF", icon: "doc.badge.plus", color: .red) {
-                showPDFImporter = true
+                activeSheet = .pdfPicker
             }
             diamondButton(title: "Ảnh → PDF", icon: "photo.on.rectangle.angled", color: .blue) {
                 showPhotoPicker = true
@@ -206,7 +230,7 @@ struct HomeView: View {
                 onOpenCamera(.idPhoto)
             }
             diamondButton(title: "Web → PDF", icon: "globe", color: .teal) {
-                showWebToPDF = true
+                activeSheet = .webToPDF
             }
             diamondButton(title: "Tất cả", icon: "square.grid.2x2.fill", color: .gray) {
                 onOpenAllTools()
@@ -389,15 +413,31 @@ struct HomeView: View {
         .background(CSTheme.cardBg, in: RoundedRectangle(cornerRadius: 14))
     }
 
+    private func importExternalFile(_ url: URL) {
+        isImporting = true
+        Task {
+            do {
+                let imported = try await PDFService.importFileAsync(from: url)
+                let doc = store.createDocument(title: imported.title, images: imported.images, filter: .original)
+                isImporting = false
+                onOpenDocument(doc.id)
+            } catch {
+                isImporting = false
+                alertMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func quickExportPDF(_ doc: ScanDocument) {
         let images = doc.pages.compactMap { store.pageProcessedImage(for: $0) }
         do {
-            shareURL = try PDFService.generatePDF(
+            let url = try PDFService.generatePDF(
                 images: images,
                 paperSize: store.settings.defaultPaperSize,
                 quality: store.settings.defaultPDFQuality,
                 filename: doc.title
             )
+            activeSheet = .share(url)
         } catch {
             alertMessage = error.localizedDescription
         }

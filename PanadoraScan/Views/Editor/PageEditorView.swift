@@ -290,7 +290,10 @@ struct PageEditorView: View {
                 } message: {
                     Text(doc.title)
                 }
-                .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
+                .alert("Thông báo", isPresented: Binding(
+                    get: { alertMessage != nil },
+                    set: { if !$0 { alertMessage = nil } }
+                )) {
                     Button("OK") { alertMessage = nil }
                 } message: {
                     Text(alertMessage ?? "")
@@ -889,7 +892,10 @@ private struct ExportPDFSheet: View {
             }
             .onChange(of: quality) { _ in estimateSize() }
             .onChange(of: paperSize) { _ in estimateSize() }
-            .alert("Lỗi", isPresented: .constant(errorMsg != nil)) {
+            .alert("Lỗi", isPresented: Binding(
+                get: { errorMsg != nil },
+                set: { if !$0 { errorMsg = nil } }
+            )) {
                 Button("OK") { errorMsg = nil }
             } message: {
                 Text(errorMsg ?? "")

@@ -74,27 +74,64 @@ enum PDFService {
             if accessed { url.stopAccessingSecurityScopedResource() }
         }
 
-        guard let pdfDoc = PDFDocument(url: url) else {
-            throw NSError(domain: "PanadoraScan", code: 2002, userInfo: [NSLocalizedDescriptionKey: "Không đọc được file PDF này (có thể đang khóa mật khẩu)."])
+        let pdfData = try Data(contentsOf: url)
+        guard let pdfDoc = PDFDocument(data: pdfData) else {
+            throw NSError(domain: "PanadoraScan", code: 2002, userInfo: [NSLocalizedDescriptionKey: "Không đọc được file PDF này (tệp lỗi hoặc đang khóa mật khẩu)."])
+        }
+        guard pdfDoc.pageCount > 0 else {
+            throw NSError(domain: "PanadoraScan", code: 2003, userInfo: [NSLocalizedDescriptionKey: "File PDF không có trang nào."])
         }
 
+        let maxSide: CGFloat = 2000
         var pages: [UIImage] = []
+        pages.reserveCapacity(pdfDoc.pageCount)
+
         for idx in 0..<pdfDoc.pageCount {
-            guard let page = pdfDoc.page(at: idx) else { continue }
-            let box = page.bounds(for: .mediaBox)
-            let targetSize = CGSize(width: box.width * renderScale, height: box.height * renderScale)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let img = UIGraphicsImageRenderer(size: targetSize, format: format).image { ctx in
-                UIColor.white.setFill()
-                ctx.fill(CGRect(origin: .zero, size: targetSize))
-                ctx.cgContext.translateBy(x: 0, y: targetSize.height)
-                ctx.cgContext.scaleBy(x: renderScale, y: -renderScale)
-                page.draw(with: .mediaBox, to: ctx.cgContext)
+            autoreleasepool {
+                guard let page = pdfDoc.page(at: idx) else { return }
+                let box = page.bounds(for: .mediaBox)
+                guard box.width > 0, box.height > 0 else { return }
+
+                let desiredW = box.width * renderScale
+                let desiredH = box.height * renderScale
+                let capRatio = min(1.0, maxSide / max(desiredW, desiredH))
+                let effectiveScale = renderScale * capRatio
+                let targetSize = CGSize(width: box.width * effectiveScale, height: box.height * effectiveScale)
+
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let img = UIGraphicsImageRenderer(size: targetSize, format: format).image { ctx in
+                    UIColor.white.setFill()
+                    ctx.fill(CGRect(origin: .zero, size: targetSize))
+                    ctx.cgContext.translateBy(x: 0, y: targetSize.height)
+                    ctx.cgContext.scaleBy(x: effectiveScale, y: -effectiveScale)
+                    ctx.cgContext.translateBy(x: -box.origin.x, y: -box.origin.y)
+                    page.draw(with: .mediaBox, to: ctx.cgContext)
+                }
+                pages.append(img)
             }
-            pages.append(img)
         }
         return pages
+    }
+
+    static func importFileAsync(from url: URL) async throws -> (title: String, images: [UIImage]) {
+        try await Task.detached(priority: .userInitiated) {
+            let ext = url.pathExtension.lowercased()
+            let title = url.deletingPathExtension().lastPathComponent
+            if ext == "pdf" {
+                let pages = try importPDF(from: url)
+                return (title: title, images: pages)
+            } else {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                if let img = UIImage(data: data) {
+                    return (title: title, images: [img])
+                }
+                let pages = try importPDF(from: url)
+                return (title: title, images: pages)
+            }
+        }.value
     }
 
     private static func drawAspectFit(image: UIImage, in bounds: CGRect) {

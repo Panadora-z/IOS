@@ -593,6 +593,14 @@ private final class ScannerHostVC: UIViewController {
         previewLayer?.frame = view.bounds
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        sessionQueue.async { [weak self] in
+            guard let self, self.isConfigured, !self.session.isRunning else { return }
+            self.session.startRunning()
+        }
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         sessionQueue.async { [weak self] in
@@ -661,11 +669,11 @@ private final class ScannerHostVC: UIViewController {
     }
 
     func capturePhoto() {
-        guard isConfigured else { return }
+        guard isConfigured, let coordinator else { return }
         let settings = AVCapturePhotoSettings()
         if photoOutput.supportedFlashModes.contains(flashMode) {
             settings.flashMode = flashMode
         }
-        photoOutput.capturePhoto(with: settings, delegate: coordinator!)
+        photoOutput.capturePhoto(with: settings, delegate: coordinator)
     }
 }

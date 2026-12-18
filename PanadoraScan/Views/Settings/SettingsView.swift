@@ -112,7 +112,10 @@ struct SettingsView: View {
                     ShareSheet(items: [backupURL])
                 }
             }
-            .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
+            .alert("Thông báo", isPresented: Binding(
+                get: { alertMessage != nil },
+                set: { if !$0 { alertMessage = nil } }
+            )) {
                 Button("OK") { alertMessage = nil }
             } message: {
                 Text(alertMessage ?? "")

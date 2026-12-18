@@ -7,6 +7,11 @@ enum MainTab: Int, CaseIterable {
     case settings = 3
 }
 
+private enum RootSheet: String, Identifiable {
+    case idCard, qr, idPhoto, counter
+    var id: String { rawValue }
+}
+
 struct RootTabView: View {
     @EnvironmentObject private var store: DocumentStore
 
@@ -14,10 +19,7 @@ struct RootTabView: View {
     @State private var navPath: [UUID] = []
     @State private var showCamera = false
     @State private var initialCameraMode: CameraCaptureMode = .document
-    @State private var showIDCardSheet = false
-    @State private var showQRScanner = false
-    @State private var showIDPhotoView = false
-    @State private var showCounterView = false
+    @State private var activeSheet: RootSheet?
 
     var body: some View {
         NavigationStack(path: $navPath) {
@@ -37,7 +39,8 @@ struct RootTabView: View {
                         )
                     case .tools:
                         ToolsHubView(
-                            onOpenCamera: { mode in launchMode(mode) }
+                            onOpenCamera: { mode in launchMode(mode) },
+                            onOpenDocument: { docId in navPath.append(docId) }
                         )
                     case .settings:
                         SettingsView()
@@ -54,30 +57,22 @@ struct RootTabView: View {
         .fullScreenCover(isPresented: $showCamera) {
             CamScannerCameraView(initialMode: initialCameraMode)
         }
-        .sheet(isPresented: $showIDCardSheet) {
-            IDCardScanSheet()
-        }
-        .sheet(isPresented: $showQRScanner) {
-            QRScannerView()
-        }
-        .sheet(isPresented: $showIDPhotoView) {
-            IDPhotoView()
-        }
-        .sheet(isPresented: $showCounterView) {
-            PhotoCounterView()
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .idCard: IDCardScanSheet()
+            case .qr: QRScannerView()
+            case .idPhoto: IDPhotoView()
+            case .counter: PhotoCounterView()
+            }
         }
     }
 
     private func launchMode(_ mode: CameraCaptureMode) {
         switch mode {
-        case .idCard:
-            showIDCardSheet = true
-        case .qr:
-            showQRScanner = true
-        case .idPhoto:
-            showIDPhotoView = true
-        case .counter:
-            showCounterView = true
+        case .idCard: activeSheet = .idCard
+        case .qr: activeSheet = .qr
+        case .idPhoto: activeSheet = .idPhoto
+        case .counter: activeSheet = .counter
         default:
             initialCameraMode = mode
             showCamera = true
@@ -89,7 +84,6 @@ struct RootTabView: View {
             tabButton(tab: .home, title: "Trang chủ", icon: "house.fill")
             tabButton(tab: .docs, title: "Tài liệu", icon: "folder.fill")
 
-            // Nút Camera nổi ở giữa kiểu CamScanner
             Button {
                 launchMode(.document)
             } label: {

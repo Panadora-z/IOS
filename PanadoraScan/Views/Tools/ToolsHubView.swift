@@ -6,19 +6,32 @@ struct ToolsHubView: View {
     @EnvironmentObject private var store: DocumentStore
 
     let onOpenCamera: (CameraCaptureMode) -> Void
+    let onOpenDocument: (UUID) -> Void
 
-    @State private var showIDCardSheet = false
-    @State private var showQRScanner = false
-    @State private var showIDPhotoView = false
-    @State private var showCounterView = false
-    @State private var showCollageSheet = false
-    @State private var showPDFImporter = false
-    @State private var showMergeSheet = false
-    @State private var showExtractSheet = false
-    @State private var showSignatureManager = false
-    @State private var showQuickOCRSheet = false
-    @State private var showWebToPDF = false
-    @State private var activeDocAction: DocumentActionKind?
+    private enum ToolSheet: Identifiable {
+        case idCard, qr, idPhoto, counter, collage, pdfPicker, merge, extract, signatures, quickOCR, webToPDF
+        case docAction(DocumentActionKind)
+
+        var id: String {
+            switch self {
+            case .idCard: return "idCard"
+            case .qr: return "qr"
+            case .idPhoto: return "idPhoto"
+            case .counter: return "counter"
+            case .collage: return "collage"
+            case .pdfPicker: return "pdfPicker"
+            case .merge: return "merge"
+            case .extract: return "extract"
+            case .signatures: return "signatures"
+            case .quickOCR: return "quickOCR"
+            case .webToPDF: return "webToPDF"
+            case .docAction(let k): return "action_\(k.rawValue)"
+            }
+        }
+    }
+
+    @State private var activeSheet: ToolSheet?
+    @State private var isImporting = false
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
     @State private var alertMessage: String?
@@ -37,13 +50,13 @@ struct ToolsHubView: View {
                         onOpenCamera(.document)
                     }
                     ToolTile(title: "Quét CCCD / Thẻ", subtitle: "Ghép 2 mặt lên A4", icon: "person.text.rectangle.fill", color: .indigo) {
-                        showIDCardSheet = true
+                        activeSheet = .idCard
                     }
                     ToolTile(title: "Quét Sách", subtitle: "Tự cắt đôi Trái/Phải", icon: "book.pages.fill", color: .orange) {
                         onOpenCamera(.book)
                     }
                     ToolTile(title: "Chụp Ảnh Thẻ", subtitle: "Nền Trắng / Xanh / Đỏ", icon: "person.crop.square.fill", color: .purple) {
-                        showIDPhotoView = true
+                        activeSheet = .idPhoto
                     }
                     ToolTile(title: "Bảng / PPT", subtitle: "Tăng nét chống lóa", icon: "rectangle.on.rectangle", color: .blue) {
                         onOpenCamera(.whiteboard)
@@ -56,91 +69,107 @@ struct ToolsHubView: View {
                 sectionHeader("Chuyển đổi & OCR Offline")
                 LazyVGrid(columns: columns, spacing: 12) {
                     ToolTile(title: "Trích chữ OCR", subtitle: "Tiếng Việt & đa ngữ", icon: "text.viewfinder", color: .cyan) {
-                        showQuickOCRSheet = true
+                        activeSheet = .quickOCR
                     }
                     ToolTile(title: "Sang Word (.docx)", subtitle: "Chữ OCR & ảnh trang", icon: "doc.text.fill", color: .blue) {
-                        activeDocAction = .word
+                        activeSheet = .docAction(.word)
                     }
                     ToolTile(title: "Sang Excel (.xlsx)", subtitle: "Bảng tính chuẩn Excel", icon: "tablecells.fill", color: .green) {
-                        activeDocAction = .excel
+                        activeSheet = .docAction(.excel)
                     }
                     ToolTile(title: "Web sang PDF", subtitle: "Lưu trang web thành PDF", icon: "globe", color: .indigo) {
-                        showWebToPDF = true
+                        activeSheet = .webToPDF
                     }
                     ToolTile(title: "PDF sang Ảnh rời", subtitle: "Xuất từng trang JPEG", icon: "photo.stack.fill", color: .orange) {
-                        activeDocAction = .images
+                        activeSheet = .docAction(.images)
                     }
                     ToolTile(title: "Xuất Markdown", subtitle: "Định dạng .md sạch sẽ", icon: "doc.plaintext.fill", color: .purple) {
-                        activeDocAction = .markdown
+                        activeSheet = .docAction(.markdown)
                     }
                     PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
                         ToolTileLabel(title: "Ảnh thành PDF", subtitle: "Chọn nhiều ảnh", icon: "photo.on.rectangle.angled", color: .teal)
                     }
                     .buttonStyle(.plain)
                     ToolTile(title: "Nhập file PDF", subtitle: "Mở PDF từ Tệp", icon: "folder.badge.plus", color: .red) {
-                        showPDFImporter = true
+                        activeSheet = .pdfPicker
                     }
                 }
 
                 sectionHeader("Công cụ PDF & Ký tên")
                 LazyVGrid(columns: columns, spacing: 12) {
                     ToolTile(title: "Nén & Khóa PDF", subtitle: "Giảm dung lượng / Mật khẩu", icon: "lock.doc.fill", color: .red) {
-                        activeDocAction = .pdfCompressAndLock
+                        activeSheet = .docAction(.pdfCompressAndLock)
                     }
                     ToolTile(title: "Gộp PDF / File", subtitle: "Nối nhiều bộ thành 1", icon: "doc.on.doc.fill", color: .purple) {
-                        showMergeSheet = true
+                        activeSheet = .merge
                     }
                     ToolTile(title: "Tách trang", subtitle: "Rút trang ra bộ mới", icon: "scissors", color: .orange) {
-                        showExtractSheet = true
+                        activeSheet = .extract
                     }
                     ToolTile(title: "Ghép Collage", subtitle: "2×2, 2×3, 3×3 lên A4", icon: "rectangle.grid.2x2.fill", color: .pink) {
-                        showCollageSheet = true
+                        activeSheet = .collage
                     }
                     ToolTile(title: "Xuất Ảnh dài", subtitle: "Nối các trang thành 1 ảnh", icon: "rectangle.split.1x2.fill", color: .teal) {
-                        activeDocAction = .longImage
+                        activeSheet = .docAction(.longImage)
                     }
                     ToolTile(title: "Chữ ký tay", subtitle: "Vẽ & lưu nhiều mẫu", icon: "signature", color: .mint) {
-                        showSignatureManager = true
+                        activeSheet = .signatures
                     }
                     ToolTile(title: "In AirPrint", subtitle: "In không dây trực tiếp", icon: "printer.fill", color: .gray) {
-                        activeDocAction = .airPrint
+                        activeSheet = .docAction(.airPrint)
                     }
                 }
 
                 sectionHeader("Tiện ích thông minh")
                 LazyVGrid(columns: columns, spacing: 12) {
                     ToolTile(title: "Đếm vật thể", subtitle: "Chạm đếm & tự nhận", icon: "number.circle.fill", color: .blue) {
-                        showCounterView = true
+                        activeSheet = .counter
                     }
                     ToolTile(title: "Quét mã QR", subtitle: "Đọc mã & mở link", icon: "qrcode.viewfinder", color: .green) {
-                        showQRScanner = true
+                        activeSheet = .qr
                     }
                 }
             }
             .padding()
         }
+        .overlay {
+            if isImporting {
+                ProgressView("Đang nhập tài liệu...")
+                    .padding(18)
+                    .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
         .background(CSTheme.groupedBg)
         .navigationTitle("Trung tâm Công cụ")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .sheet(isPresented: $showIDCardSheet) { IDCardScanSheet() }
-        .sheet(isPresented: $showQRScanner) { QRScannerView() }
-        .sheet(isPresented: $showIDPhotoView) { IDPhotoView() }
-        .sheet(isPresented: $showCounterView) { PhotoCounterView() }
-        .sheet(isPresented: $showCollageSheet) { CollageToolView() }
-        .sheet(isPresented: $showMergeSheet) { MergeDocumentsSheet() }
-        .sheet(isPresented: $showExtractSheet) { ExtractPagesSheet() }
-        .sheet(isPresented: $showSignatureManager) { SignatureManagerSheet() }
-        .sheet(isPresented: $showQuickOCRSheet) { QuickOCRSheet() }
-        .sheet(isPresented: $showWebToPDF) { WebToPDFView() }
-        .sheet(item: $activeDocAction) { kind in
-            DocumentActionPickerSheet(kind: kind)
-        }
-        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
-            handlePDFImport(result: result)
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .idCard: IDCardScanSheet()
+            case .qr: QRScannerView()
+            case .idPhoto: IDPhotoView()
+            case .counter: PhotoCounterView()
+            case .collage: CollageToolView()
+            case .pdfPicker:
+                DocumentPickerView(contentTypes: [.pdf, .image], allowsMultipleSelection: false) { urls in
+                    activeSheet = nil
+                    if let first = urls.first {
+                        importExternalFile(first)
+                    }
+                } onCancel: {
+                    activeSheet = nil
+                }
+            case .merge: MergeDocumentsSheet()
+            case .extract: ExtractPagesSheet()
+            case .signatures: SignatureManagerSheet()
+            case .quickOCR: QuickOCRSheet()
+            case .webToPDF: WebToPDFView()
+            case .docAction(let kind): DocumentActionPickerSheet(kind: kind)
+            }
         }
         .onChange(of: selectedPhotoItems) { items in
             guard !items.isEmpty else { return }
+            isImporting = true
             Task {
                 var imgs: [UIImage] = []
                 for item in items {
@@ -149,14 +178,18 @@ struct ToolsHubView: View {
                         imgs.append(img)
                     }
                 }
-                if !imgs.isEmpty {
-                    store.createDocument(images: imgs)
-                    alertMessage = "Đã nhập \(imgs.count) ảnh vào thư viện."
-                }
                 selectedPhotoItems = []
+                isImporting = false
+                if !imgs.isEmpty {
+                    let doc = store.createDocument(images: imgs)
+                    onOpenDocument(doc.id)
+                }
             }
         }
-        .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
+        .alert("Thông báo", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
             Button("OK") { alertMessage = nil }
         } message: {
             Text(alertMessage ?? "")
@@ -169,15 +202,18 @@ struct ToolsHubView: View {
             .foregroundStyle(.primary)
     }
 
-    private func handlePDFImport(result: Result<URL, Error>) {
-        do {
-            let url = try result.get()
-            let pages = try PDFService.importPDF(from: url)
-            let name = url.deletingPathExtension().lastPathComponent
-            store.createDocument(title: name, images: pages, filter: .original)
-            alertMessage = "Đã nhập PDF '\(name)' (\(pages.count) trang)."
-        } catch {
-            alertMessage = error.localizedDescription
+    private func importExternalFile(_ url: URL) {
+        isImporting = true
+        Task {
+            do {
+                let imported = try await PDFService.importFileAsync(from: url)
+                let doc = store.createDocument(title: imported.title, images: imported.images, filter: .original)
+                isImporting = false
+                onOpenDocument(doc.id)
+            } catch {
+                isImporting = false
+                alertMessage = error.localizedDescription
+            }
         }
     }
 }
@@ -668,7 +704,10 @@ private struct DocumentActionPickerSheet: View {
                     ShareSheet(items: [shareURL])
                 }
             }
-            .alert("Thông báo", isPresented: .constant(errorMsg != nil)) {
+            .alert("Thông báo", isPresented: Binding(
+                get: { errorMsg != nil },
+                set: { if !$0 { errorMsg = nil } }
+            )) {
                 Button("OK") { errorMsg = nil }
             } message: {
                 Text(errorMsg ?? "")

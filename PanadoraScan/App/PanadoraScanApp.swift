@@ -5,6 +5,7 @@ struct PanadoraScanApp: App {
     @StateObject private var store = DocumentStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var isUnlocked = false
+    @State private var incomingAlert: String?
 
     var body: some Scene {
         WindowGroup {
@@ -16,6 +17,25 @@ struct PanadoraScanApp: App {
                 if store.settings.appLockEnabled && !isUnlocked {
                     lockOverlay
                 }
+            }
+            .onOpenURL { url in
+                Task {
+                    do {
+                        let imported = try await PDFService.importFileAsync(from: url)
+                        store.createDocument(title: imported.title, images: imported.images, filter: .original)
+                        incomingAlert = "Đã nhập '\(imported.title)' (\(imported.images.count) trang) từ Tệp."
+                    } catch {
+                        incomingAlert = error.localizedDescription
+                    }
+                }
+            }
+            .alert("PanadoraScan", isPresented: Binding(
+                get: { incomingAlert != nil },
+                set: { if !$0 { incomingAlert = nil } }
+            )) {
+                Button("OK") { incomingAlert = nil }
+            } message: {
+                Text(incomingAlert ?? "")
             }
             .onAppear {
                 if store.settings.appLockEnabled {

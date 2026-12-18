@@ -8,14 +8,30 @@ struct LibraryView: View {
     let onOpenCamera: () -> Void
     let onOpenDocument: (UUID) -> Void
 
+    private enum ActiveSheet: Identifiable {
+        case pdfPicker
+        case idCard
+        case moveFolder(ScanDocument)
+        case share(URL)
+
+        var id: String {
+            switch self {
+            case .pdfPicker: return "pdfPicker"
+            case .idCard: return "idCard"
+            case .moveFolder(let d): return "move_\(d.id.uuidString)"
+            case .share(let u): return "share_\(u.absoluteString)"
+            }
+        }
+    }
+
     @State private var searchText = ""
     @State private var selectedFolderId: UUID?
     @State private var unlockedFolderIds: Set<UUID> = []
     @State private var sortOrder: DocumentSortOrder = .updatedDesc
     @State private var isGridView = true
 
-    @State private var showIDCardSheet = false
-    @State private var showPDFImporter = false
+    @State private var activeSheet: ActiveSheet?
+    @State private var isImporting = false
     @State private var showPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
 
@@ -24,9 +40,7 @@ struct LibraryView: View {
 
     @State private var renamingDoc: ScanDocument?
     @State private var renameInput = ""
-    @State private var movingDoc: ScanDocument?
     @State private var deletingDoc: ScanDocument?
-    @State private var shareURL: URL?
     @State private var alertMessage: String?
 
     private var filteredDocuments: [ScanDocument] {
@@ -81,12 +95,12 @@ struct LibraryView: View {
                         Label("Chọn ảnh từ Thư viện", systemImage: "photo.on.rectangle")
                     }
                     Button {
-                        showPDFImporter = true
+                        activeSheet = .pdfPicker
                     } label: {
                         Label("Nhập file PDF", systemImage: "doc.fill")
                     }
                     Button {
-                        showIDCardSheet = true
+                        activeSheet = .idCard
                     } label: {
                         Label("Quét CCCD 2 mặt", systemImage: "person.text.rectangle")
                     }
@@ -118,31 +132,36 @@ struct LibraryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showIDCardSheet) {
-            IDCardScanSheet()
-        }
-        .sheet(item: $movingDoc) { doc in
-            MoveFolderSheet(document: doc)
-        }
-        .sheet(isPresented: .init(
-            get: { shareURL != nil },
-            set: { if !$0 { shareURL = nil } }
-        )) {
-            if let shareURL { ShareSheet(items: [shareURL]) }
-        }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 30, matching: .images)
-        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
-            do {
-                let url = try result.get()
-                let pages = try PDFService.importPDF(from: url)
-                let name = url.deletingPathExtension().lastPathComponent
-                store.createDocument(title: name, folderId: selectedFolderId, images: pages, filter: .original)
-            } catch {
-                alertMessage = error.localizedDescription
+        .overlay {
+            if isImporting {
+                ProgressView("Đang nhập tài liệu...")
+                    .padding(18)
+                    .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
         }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .pdfPicker:
+                DocumentPickerView(contentTypes: [.pdf, .image], allowsMultipleSelection: false) { urls in
+                    activeSheet = nil
+                    if let first = urls.first {
+                        importExternalFile(first)
+                    }
+                } onCancel: {
+                    activeSheet = nil
+                }
+            case .idCard:
+                IDCardScanSheet()
+            case .moveFolder(let doc):
+                MoveFolderSheet(document: doc)
+            case .share(let url):
+                ShareSheet(items: [url])
+            }
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 30, matching: .images)
         .onChange(of: photoItems) { items in
             guard !items.isEmpty else { return }
+            isImporting = true
             Task {
                 var imgs: [UIImage] = []
                 for item in items {
@@ -151,10 +170,12 @@ struct LibraryView: View {
                         imgs.append(img)
                     }
                 }
-                if !imgs.isEmpty {
-                    store.createDocument(folderId: selectedFolderId, images: imgs)
-                }
                 photoItems = []
+                isImporting = false
+                if !imgs.isEmpty {
+                    let doc = store.createDocument(folderId: selectedFolderId, images: imgs)
+                    onOpenDocument(doc.id)
+                }
             }
         }
         .alert("Tạo thư mục mới", isPresented: $showNewFolderAlert) {
@@ -200,7 +221,10 @@ struct LibraryView: View {
         } message: {
             Text(deletingDoc?.title ?? "")
         }
-        .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
+        .alert("Thông báo", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
             Button("OK") { alertMessage = nil }
         } message: {
             Text(alertMessage ?? "")
@@ -443,7 +467,7 @@ struct LibraryView: View {
         }
 
         Button {
-            movingDoc = doc
+            activeSheet = .moveFolder(doc)
         } label: {
             Label("Chuyển thư mục", systemImage: "folder")
         }
@@ -457,15 +481,31 @@ struct LibraryView: View {
         }
     }
 
+    private func importExternalFile(_ url: URL) {
+        isImporting = true
+        Task {
+            do {
+                let imported = try await PDFService.importFileAsync(from: url)
+                let doc = store.createDocument(title: imported.title, folderId: selectedFolderId, images: imported.images, filter: .original)
+                isImporting = false
+                onOpenDocument(doc.id)
+            } catch {
+                isImporting = false
+                alertMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func exportDocPDF(_ doc: ScanDocument) {
         let images = doc.pages.compactMap { store.pageProcessedImage(for: $0) }
         do {
-            shareURL = try PDFService.generatePDF(
+            let url = try PDFService.generatePDF(
                 images: images,
                 paperSize: store.settings.defaultPaperSize,
                 quality: store.settings.defaultPDFQuality,
                 filename: doc.title
             )
+            activeSheet = .share(url)
         } catch {
             alertMessage = error.localizedDescription
         }

@@ -2,20 +2,9 @@ import Foundation
 import UIKit
 
 enum DocumentExportService {
-    /// Xuất file Microsoft Word chuẩn OOXML (.docx thật, nhúng cả chữ OCR và ảnh từng trang).
+    /// Xuất file Microsoft Word chuẩn OOXML (.docx thật, đặt [Content_Types].xml ngay tại root ZIP).
     static func exportWordDOCX(title: String, pages: [(text: String, image: UIImage?)]) throws -> URL {
-        let fm = FileManager.default
-        let workDir = fm.temporaryDirectory.appendingPathComponent("DOCX_\(UUID().uuidString)", isDirectory: true)
-        defer { try? fm.removeItem(at: workDir) }
-
-        let relsDir = workDir.appendingPathComponent("_rels", isDirectory: true)
-        let wordDir = workDir.appendingPathComponent("word", isDirectory: true)
-        let wordRelsDir = wordDir.appendingPathComponent("_rels", isDirectory: true)
-        let mediaDir = wordDir.appendingPathComponent("media", isDirectory: true)
-
-        try fm.createDirectory(at: relsDir, withIntermediateDirectories: true)
-        try fm.createDirectory(at: wordRelsDir, withIntermediateDirectories: true)
-        try fm.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+        var entries: [ZipHelper.Entry] = []
 
         let contentTypes = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -26,7 +15,7 @@ enum DocumentExportService {
           <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
         </Types>
         """
-        try contentTypes.write(to: workDir.appendingPathComponent("[Content_Types].xml"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "[Content_Types].xml", data: Data(contentTypes.utf8)))
 
         let rootRels = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -34,7 +23,7 @@ enum DocumentExportService {
           <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
         </Relationships>
         """
-        try rootRels.write(to: relsDir.appendingPathComponent(".rels"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "_rels/.rels", data: Data(rootRels.utf8)))
 
         var wordRelsEntries = ""
         var bodyXML = ""
@@ -47,8 +36,7 @@ enum DocumentExportService {
             bodyXML += paragraphXML(text: "— Trang \(idx + 1) —", bold: true, sizeHalfPoints: 22)
 
             let lines = page.text.components(separatedBy: .newlines)
-            let hasText = lines.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            if hasText {
+            if lines.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
                 for line in lines {
                     bodyXML += paragraphXML(text: line, bold: false, sizeHalfPoints: 22)
                 }
@@ -56,13 +44,12 @@ enum DocumentExportService {
 
             if let img = page.image, let jpg = img.jpegData(compressionQuality: 0.78) {
                 let imgFilename = "page_\(idx + 1).jpg"
-                try jpg.write(to: mediaDir.appendingPathComponent(imgFilename), options: [.atomic])
+                entries.append(.init(path: "word/media/\(imgFilename)", data: jpg))
                 let rId = "rId\(relCounter)"
                 relCounter += 1
-                wordRelsEntries += """
-                  <Relationship Id="\(rId)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/\(imgFilename)"/>\n
-                """
-                let maxWidthEMU: Int64 = 5_400_000 // ~15 cm vừa khổ A4
+                wordRelsEntries += "  <Relationship Id=\"\(rId)\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/\(imgFilename)\"/>\n"
+
+                let maxWidthEMU: Int64 = 5_400_000
                 let aspect = img.size.height / max(1, img.size.width)
                 let heightEMU = Int64(Double(maxWidthEMU) * Double(aspect))
                 bodyXML += imageParagraphXML(rId: rId, docPrId: docPrId, cx: maxWidthEMU, cy: heightEMU)
@@ -79,7 +66,7 @@ enum DocumentExportService {
         <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
         \(wordRelsEntries)</Relationships>
         """
-        try wordRels.write(to: wordRelsDir.appendingPathComponent("document.xml.rels"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "word/_rels/document.xml.rels", data: Data(wordRels.utf8)))
 
         let docXML = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -94,27 +81,16 @@ enum DocumentExportService {
           </w:body>
         </w:document>
         """
-        try docXML.write(to: wordDir.appendingPathComponent("document.xml"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "word/document.xml", data: Data(docXML.utf8)))
 
-        let outURL = fm.temporaryDirectory.appendingPathComponent("\(sanitize(title)).docx")
-        try ZipHelper.zipDirectory(workDir, to: outURL)
+        let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(sanitize(title)).docx")
+        try ZipHelper.createZip(entries: entries, to: outURL)
         return outURL
     }
 
-    /// Xuất file Microsoft Excel chuẩn OOXML (.xlsx thật với từng ô hàng/cột).
+    /// Xuất file Microsoft Excel chuẩn OOXML (.xlsx thật, đặt [Content_Types].xml ngay tại root ZIP).
     static func exportExcelXLSX(title: String, rows: [[String]]) throws -> URL {
-        let fm = FileManager.default
-        let workDir = fm.temporaryDirectory.appendingPathComponent("XLSX_\(UUID().uuidString)", isDirectory: true)
-        defer { try? fm.removeItem(at: workDir) }
-
-        let relsDir = workDir.appendingPathComponent("_rels", isDirectory: true)
-        let xlDir = workDir.appendingPathComponent("xl", isDirectory: true)
-        let xlRelsDir = xlDir.appendingPathComponent("_rels", isDirectory: true)
-        let sheetsDir = xlDir.appendingPathComponent("worksheets", isDirectory: true)
-
-        try fm.createDirectory(at: relsDir, withIntermediateDirectories: true)
-        try fm.createDirectory(at: xlRelsDir, withIntermediateDirectories: true)
-        try fm.createDirectory(at: sheetsDir, withIntermediateDirectories: true)
+        var entries: [ZipHelper.Entry] = []
 
         let contentTypes = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -125,7 +101,7 @@ enum DocumentExportService {
           <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
         </Types>
         """
-        try contentTypes.write(to: workDir.appendingPathComponent("[Content_Types].xml"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "[Content_Types].xml", data: Data(contentTypes.utf8)))
 
         let rootRels = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -133,7 +109,7 @@ enum DocumentExportService {
           <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
         </Relationships>
         """
-        try rootRels.write(to: relsDir.appendingPathComponent(".rels"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "_rels/.rels", data: Data(rootRels.utf8)))
 
         let workbook = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -144,7 +120,7 @@ enum DocumentExportService {
           </sheets>
         </workbook>
         """
-        try workbook.write(to: xlDir.appendingPathComponent("workbook.xml"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "xl/workbook.xml", data: Data(workbook.utf8)))
 
         let xlRels = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -152,7 +128,7 @@ enum DocumentExportService {
           <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
         </Relationships>
         """
-        try xlRels.write(to: xlRelsDir.appendingPathComponent("workbook.xml.rels"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "xl/_rels/workbook.xml.rels", data: Data(xlRels.utf8)))
 
         var sheetDataXML = ""
         for (rIdx, row) in rows.enumerated() {
@@ -173,14 +149,13 @@ enum DocumentExportService {
           </sheetData>
         </worksheet>
         """
-        try sheetXML.write(to: sheetsDir.appendingPathComponent("sheet1.xml"), atomically: true, encoding: .utf8)
+        entries.append(.init(path: "xl/worksheets/sheet1.xml", data: Data(sheetXML.utf8)))
 
-        let outURL = fm.temporaryDirectory.appendingPathComponent("\(sanitize(title)).xlsx")
-        try ZipHelper.zipDirectory(workDir, to: outURL)
+        let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(sanitize(title)).xlsx")
+        try ZipHelper.createZip(entries: entries, to: outURL)
         return outURL
     }
 
-    /// Xuất file Markdown (.md)
     static func exportMarkdown(title: String, pagesText: [String]) throws -> URL {
         var md = "# \(title)\n\n"
         for (idx, body) in pagesText.enumerated() {
@@ -191,7 +166,6 @@ enum DocumentExportService {
         return url
     }
 
-    /// In không dây qua AirPrint
     @MainActor
     static func printPDF(url: URL, jobName: String) {
         let controller = UIPrintInteractionController.shared
