@@ -17,6 +17,7 @@ struct ToolsHubView: View {
     @State private var showExtractSheet = false
     @State private var showSignatureManager = false
     @State private var showQuickOCRSheet = false
+    @State private var showWebToPDF = false
     @State private var activeDocAction: DocumentActionKind?
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
@@ -57,13 +58,19 @@ struct ToolsHubView: View {
                     ToolTile(title: "Trích chữ OCR", subtitle: "Tiếng Việt & đa ngữ", icon: "text.viewfinder", color: .cyan) {
                         showQuickOCRSheet = true
                     }
-                    ToolTile(title: "Xuất Word (.rtf)", subtitle: "Chuyển chữ sang Word", icon: "doc.text.fill", color: .blue) {
+                    ToolTile(title: "Sang Word (.docx)", subtitle: "Chữ OCR & ảnh trang", icon: "doc.text.fill", color: .blue) {
                         activeDocAction = .word
                     }
-                    ToolTile(title: "Xuất Excel (.csv)", subtitle: "Nhận diện bảng thành CSV", icon: "tablecells.fill", color: .green) {
+                    ToolTile(title: "Sang Excel (.xlsx)", subtitle: "Bảng tính chuẩn Excel", icon: "tablecells.fill", color: .green) {
                         activeDocAction = .excel
                     }
-                    ToolTile(title: "Xuất Markdown", subtitle: "Định dạng .md sạch sẽ", icon: "doc.plaintext.fill", color: .indigo) {
+                    ToolTile(title: "Web sang PDF", subtitle: "Lưu trang web thành PDF", icon: "globe", color: .indigo) {
+                        showWebToPDF = true
+                    }
+                    ToolTile(title: "PDF sang Ảnh rời", subtitle: "Xuất từng trang JPEG", icon: "photo.stack.fill", color: .orange) {
+                        activeDocAction = .images
+                    }
+                    ToolTile(title: "Xuất Markdown", subtitle: "Định dạng .md sạch sẽ", icon: "doc.plaintext.fill", color: .purple) {
                         activeDocAction = .markdown
                     }
                     PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
@@ -125,6 +132,7 @@ struct ToolsHubView: View {
         .sheet(isPresented: $showExtractSheet) { ExtractPagesSheet() }
         .sheet(isPresented: $showSignatureManager) { SignatureManagerSheet() }
         .sheet(isPresented: $showQuickOCRSheet) { QuickOCRSheet() }
+        .sheet(isPresented: $showWebToPDF) { WebToPDFView() }
         .sheet(item: $activeDocAction) { kind in
             DocumentActionPickerSheet(kind: kind)
         }
@@ -502,7 +510,7 @@ private struct QuickOCRSheet: View {
                     .disabled(recognizedText.isEmpty)
 
                     Button {
-                        if let url = try? DocumentExportService.exportWordDocument(title: "OCR_Text", pagesText: [recognizedText]) {
+                        if let url = try? DocumentExportService.exportWordDOCX(title: "OCR_Text", pages: [(text: recognizedText, image: nil)]) {
                             shareURL = url
                         }
                     } label: {
@@ -525,10 +533,14 @@ private struct QuickOCRSheet: View {
                 CamScannerCameraView(initialMode: .ocr)
             }
             .sheet(isPresented: .init(
-                get: { shareURL != nil },
-                set: { if !$0 { shareURL = nil } }
+                get: { shareURL != nil || !shareItems.isEmpty },
+                set: { if !$0 { shareURL = nil; shareItems = [] } }
             )) {
-                if let shareURL { ShareSheet(items: [shareURL]) }
+                if !shareItems.isEmpty {
+                    ShareSheet(items: shareItems)
+                } else if let shareURL {
+                    ShareSheet(items: [shareURL])
+                }
             }
             .onChange(of: selectedPhoto) { item in
                 guard let item else { return }
@@ -560,9 +572,10 @@ private struct QuickOCRSheet: View {
 }
 
 private enum DocumentActionKind: String, Identifiable {
-    case word = "Xuất sang Word (.rtf)"
-    case excel = "Xuất bảng Excel (.csv)"
+    case word = "Xuất sang Word (.docx)"
+    case excel = "Xuất bảng Excel (.xlsx)"
     case markdown = "Xuất Markdown (.md)"
+    case images = "Xuất từng trang ra Ảnh"
     case pdfCompressAndLock = "Nén & Khóa mật khẩu PDF"
     case longImage = "Xuất thành 1 Ảnh dài"
     case airPrint = "In tài liệu (AirPrint)"
@@ -581,6 +594,7 @@ private struct DocumentActionPickerSheet: View {
     @State private var watermark: String = ""
     @State private var isWorking = false
     @State private var shareURL: URL?
+    @State private var shareItems: [Any] = []
     @State private var errorMsg: String?
 
     var body: some View {
@@ -649,10 +663,14 @@ private struct DocumentActionPickerSheet: View {
                 }
             }
             .sheet(isPresented: .init(
-                get: { shareURL != nil },
-                set: { if !$0 { shareURL = nil } }
+                get: { shareURL != nil || !shareItems.isEmpty },
+                set: { if !$0 { shareURL = nil; shareItems = [] } }
             )) {
-                if let shareURL { ShareSheet(items: [shareURL]) }
+                if !shareItems.isEmpty {
+                    ShareSheet(items: shareItems)
+                } else if let shareURL {
+                    ShareSheet(items: [shareURL])
+                }
             }
             .alert("Thông báo", isPresented: .constant(errorMsg != nil)) {
                 Button("OK") { errorMsg = nil }
@@ -707,7 +725,44 @@ private struct DocumentActionPickerSheet: View {
                 errorMsg = error.localizedDescription
             }
 
-        case .word, .markdown:
+        case .images:
+            var urls: [URL] = []
+            for (idx, img) in images.enumerated() {
+                if let data = img.jpegData(compressionQuality: 0.92) {
+                    let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_p\(idx + 1).jpg")
+                    try? data.write(to: u, options: [.atomic])
+                    urls.append(u)
+                }
+            }
+            if urls.isEmpty {
+                errorMsg = "Không xuất được ảnh."
+            } else {
+                shareItems = urls
+            }
+
+        case .word:
+            isWorking = true
+            let lang = store.settings.defaultOCRLanguage
+            Task {
+                var paired: [(text: String, image: UIImage?)] = []
+                for p in doc.pages {
+                    let img = store.pageProcessedImage(for: p)
+                    var t = p.ocrText
+                    if t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let img {
+                        t = await OCRService.recognizeText(in: img, language: lang)
+                        store.updatePageOCR(documentId: doc.id, pageId: p.id, text: t)
+                    }
+                    paired.append((text: t, image: img))
+                }
+                isWorking = false
+                do {
+                    shareURL = try DocumentExportService.exportWordDOCX(title: doc.title, pages: paired)
+                } catch {
+                    errorMsg = error.localizedDescription
+                }
+            }
+
+        case .markdown:
             isWorking = true
             let lang = store.settings.defaultOCRLanguage
             Task {
@@ -723,11 +778,7 @@ private struct DocumentActionPickerSheet: View {
                 }
                 isWorking = false
                 do {
-                    if kind == .word {
-                        shareURL = try DocumentExportService.exportWordDocument(title: doc.title, pagesText: texts)
-                    } else {
-                        shareURL = try DocumentExportService.exportMarkdown(title: doc.title, pagesText: texts)
-                    }
+                    shareURL = try DocumentExportService.exportMarkdown(title: doc.title, pagesText: texts)
                 } catch {
                     errorMsg = error.localizedDescription
                 }
@@ -748,7 +799,7 @@ private struct DocumentActionPickerSheet: View {
                     return
                 }
                 do {
-                    shareURL = try DocumentExportService.exportExcelCSV(title: doc.title, rows: allRows)
+                    shareURL = try DocumentExportService.exportExcelXLSX(title: doc.title, rows: allRows)
                 } catch {
                     errorMsg = error.localizedDescription
                 }

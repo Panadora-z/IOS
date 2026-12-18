@@ -355,28 +355,10 @@ final class DocumentStore: ObservableObject {
         let copyDest = tempRoot.appendingPathComponent("PanadoraScanData", isDirectory: true)
         try fileManager.copyItem(at: rootURL, to: copyDest)
 
-        var coordinatorError: NSError?
-        var outputZipURL: URL?
-        var copyError: Error?
-        let coordinator = NSFileCoordinator()
-        coordinator.coordinate(readingItemAt: copyDest, options: .forUploading, error: &coordinatorError) { zipURL in
-            let finalURL = fileManager.temporaryDirectory.appendingPathComponent("PanadoraScan_Backup_\(formattedTimestamp()).zip")
-            try? fileManager.removeItem(at: finalURL)
-            do {
-                try fileManager.copyItem(at: zipURL, to: finalURL)
-                outputZipURL = finalURL
-            } catch {
-                copyError = error
-            }
-        }
+        let finalURL = fileManager.temporaryDirectory.appendingPathComponent("PanadoraScan_Backup_\(formattedTimestamp()).zip")
+        try ZipHelper.zipDirectory(copyDest, to: finalURL)
         try? fileManager.removeItem(at: tempRoot)
-        if let err = (coordinatorError as Error?) ?? copyError {
-            throw err
-        }
-        guard let url = outputZipURL else {
-            throw NSError(domain: "PanadoraScan", code: 1001, userInfo: [NSLocalizedDescriptionKey: "Không tạo được file sao lưu ZIP."])
-        }
-        return url
+        return finalURL
     }
 
     func defaultDocumentTitle() -> String {

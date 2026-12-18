@@ -13,6 +13,7 @@ struct HomeView: View {
     @State private var showPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPDFImporter = false
+    @State private var showWebToPDF = false
     @State private var shareURL: URL?
     @State private var renamingDoc: ScanDocument?
     @State private var renameInput = ""
@@ -81,6 +82,9 @@ struct HomeView: View {
                 }
                 photoItems = []
             }
+        }
+        .sheet(isPresented: $showWebToPDF) {
+            WebToPDFView()
         }
         .sheet(isPresented: .init(
             get: { shareURL != nil },
@@ -201,8 +205,8 @@ struct HomeView: View {
             diamondButton(title: "Ảnh thẻ", icon: "person.crop.square.fill", color: .purple) {
                 onOpenCamera(.idPhoto)
             }
-            diamondButton(title: "Quét sách", icon: "book.pages.fill", color: .orange) {
-                onOpenCamera(.book)
+            diamondButton(title: "Web → PDF", icon: "globe", color: .teal) {
+                showWebToPDF = true
             }
             diamondButton(title: "Tất cả", icon: "square.grid.2x2.fill", color: .gray) {
                 onOpenAllTools()

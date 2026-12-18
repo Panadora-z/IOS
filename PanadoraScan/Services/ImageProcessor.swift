@@ -15,6 +15,20 @@ enum ImageProcessor {
         }
     }
 
+    /// Chuẩn hóa ánh sáng nền giấy (chia ảnh cho nền mờ Gaussian -> triệt tiêu bóng tay/đèn, làm trắng nền giấy thật).
+    private static func normalizeIllumination(_ input: CIImage, radius: Double) -> CIImage {
+        let extent = input.extent
+        let blurred = input
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: radius)
+            .cropped(to: extent)
+
+        let divide = CIFilter.divideBlendMode()
+        divide.inputImage = input
+        divide.backgroundImage = blurred
+        return divide.outputImage?.cropped(to: extent) ?? input
+    }
+
     static func process(_ image: UIImage, filter: ScanFilterType, rotationDegrees: Int) -> UIImage {
         let base = normalizeOrientation(image)
         guard var ciImage = CIImage(image: base) else {
@@ -26,89 +40,91 @@ enum ImageProcessor {
             break
 
         case .magicColor:
+            // Tăng cường màu ma thuật kiểu CamScanner: tẩy nền tối bằng illumination divide + giữ đậm nét chữ & dấu đỏ/xanh
+            ciImage = normalizeIllumination(ciImage, radius: 38)
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.32
-            controls.saturation = 1.22
-            controls.brightness = 0.05
-            if let out = controls.outputImage { ciImage = out }
-
-            let hs = CIFilter.highlightShadowAdjust()
-            hs.inputImage = ciImage
-            hs.highlightAmount = 1.0
-            hs.shadowAmount = 0.42
-            if let out = hs.outputImage { ciImage = out }
-
-            let sharpen = CIFilter.sharpenLuminance()
-            sharpen.inputImage = ciImage
-            sharpen.sharpness = 0.60
-            if let out = sharpen.outputImage { ciImage = out }
-
-        case .blackAndWhite:
-            let mono = CIFilter.colorMonochrome()
-            mono.inputImage = ciImage
-            mono.color = CIColor(red: 0.98, green: 0.98, blue: 0.98)
-            mono.intensity = 1.0
-            if let out = mono.outputImage { ciImage = out }
-
-            let controls = CIFilter.colorControls()
-            controls.inputImage = ciImage
-            controls.contrast = 2.15
-            controls.brightness = 0.16
-            controls.saturation = 0.0
+            controls.contrast = 1.48
+            controls.saturation = 1.32
+            controls.brightness = -0.02
             if let out = controls.outputImage { ciImage = out }
 
             let sharpen = CIFilter.sharpenLuminance()
             sharpen.inputImage = ciImage
-            sharpen.sharpness = 0.72
+            sharpen.sharpness = 0.68
             if let out = sharpen.outputImage { ciImage = out }
 
-        case .whiteboard:
+        case .noShadow:
+            // Không Bóng: triệt tiêu hoàn toàn bóng đổ điện thoại / bàn tay
+            ciImage = normalizeIllumination(ciImage, radius: 24)
+            let controls = CIFilter.colorControls()
+            controls.inputImage = ciImage
+            controls.contrast = 1.35
+            controls.saturation = 1.15
+            controls.brightness = 0.02
+            if let out = controls.outputImage { ciImage = out }
+
+        case .lighten:
+            // Làm sáng dịu, giữ chi tiết giấy
+            ciImage = normalizeIllumination(ciImage, radius: 55)
             let exp = CIFilter.exposureAdjust()
             exp.inputImage = ciImage
-            exp.ev = 0.75
+            exp.ev = 0.18
             if let out = exp.outputImage { ciImage = out }
-
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.55
-            controls.saturation = 1.35
-            controls.brightness = 0.08
+            controls.contrast = 1.18
             if let out = controls.outputImage { ciImage = out }
 
-            let sharpen = CIFilter.sharpenLuminance()
-            sharpen.inputImage = ciImage
-            sharpen.sharpness = 0.65
-            if let out = sharpen.outputImage { ciImage = out }
-
-        case .grayscale:
+        case .blackAndWhite:
+            // Đen & Trắng kiểu máy photocopy sắc nét
+            ciImage = normalizeIllumination(ciImage, radius: 28)
             let mono = CIFilter.photoEffectMono()
             mono.inputImage = ciImage
             if let out = mono.outputImage { ciImage = out }
 
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.24
-            controls.brightness = 0.04
+            controls.contrast = 2.40
+            controls.brightness = -0.06
             if let out = controls.outputImage { ciImage = out }
 
-        case .brighten:
-            let exposure = CIFilter.exposureAdjust()
-            exposure.inputImage = ciImage
-            exposure.ev = 0.60
-            if let out = exposure.outputImage { ciImage = out }
+            let sharpen = CIFilter.sharpenLuminance()
+            sharpen.inputImage = ciImage
+            sharpen.sharpness = 0.75
+            if let out = sharpen.outputImage { ciImage = out }
+
+        case .eco:
+            // Sinh thái: nền trắng tuyệt đối, nét mảnh tiết kiệm mực in
+            ciImage = normalizeIllumination(ciImage, radius: 22)
+            let mono = CIFilter.photoEffectMono()
+            mono.inputImage = ciImage
+            if let out = mono.outputImage { ciImage = out }
 
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.15
+            controls.contrast = 1.85
+            controls.brightness = 0.14
             if let out = controls.outputImage { ciImage = out }
 
-        case .highContrast:
+        case .whiteboard:
+            ciImage = normalizeIllumination(ciImage, radius: 42)
             let controls = CIFilter.colorControls()
             controls.inputImage = ciImage
-            controls.contrast = 1.65
-            controls.saturation = 1.10
-            controls.brightness = 0.02
+            controls.contrast = 1.55
+            controls.saturation = 1.45
+            controls.brightness = -0.02
+            if let out = controls.outputImage { ciImage = out }
+
+        case .grayscale:
+            ciImage = normalizeIllumination(ciImage, radius: 45)
+            let mono = CIFilter.photoEffectMono()
+            mono.inputImage = ciImage
+            if let out = mono.outputImage { ciImage = out }
+
+            let controls = CIFilter.colorControls()
+            controls.inputImage = ciImage
+            controls.contrast = 1.32
             if let out = controls.outputImage { ciImage = out }
         }
 
@@ -144,6 +160,87 @@ enum ImageProcessor {
                 width: image.size.width,
                 height: image.size.height
             ))
+        }
+    }
+
+    // MARK: - Xóa chữ viết tay / mực bút bi xanh-đỏ trên đề thi (Question Book)
+
+    static func removeColoredHandwriting(_ image: UIImage) -> UIImage {
+        let base = normalizeOrientation(image)
+        guard let cg = base.cgImage else { return base }
+        let width = cg.width
+        let height = cg.height
+        let bytesPerPixel = 4
+        let bytesPerRow = bytesPerPixel * width
+        let totalBytes = height * bytesPerRow
+        var rawData = [UInt8](repeating: 0, count: totalBytes)
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &rawData,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return base }
+
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        for i in stride(from: 0, to: totalBytes, by: 4) {
+            let r = Int(rawData[i])
+            let g = Int(rawData[i + 1])
+            let b = Int(rawData[i + 2])
+            let maxC = max(r, max(g, b))
+            let minC = min(r, min(g, b))
+            let chroma = maxC - minC
+
+            // Nét mực màu (xanh bi, đỏ, tím, bút chì màu) có độ lệch kênh màu lớn hơn chữ in đen -> đẩy về trắng giấy
+            if chroma > 24 && maxC > 55 {
+                rawData[i] = 250
+                rawData[i + 1] = 250
+                rawData[i + 2] = 250
+            }
+        }
+
+        guard let outCG = ctx.makeImage() else { return base }
+        return UIImage(cgImage: outCG, scale: 1.0, orientation: .up)
+    }
+
+    // MARK: - Mosaic Pixelate (Che thông tin nhạy cảm kiểu CamScanner)
+
+    static func applyMosaic(_ image: UIImage, normalizedRects: [CGRect], pixelScale: Float = 28) -> UIImage {
+        let base = normalizeOrientation(image)
+        guard !normalizedRects.isEmpty,
+              let inputCI = CIImage(image: base) else { return base }
+        let ext = inputCI.extent
+
+        let pix = CIFilter.pixellate()
+        pix.inputImage = inputCI
+        pix.scale = max(14, Float(ext.width) * 0.022)
+        guard let pixelated = pix.outputImage?.cropped(to: ext) else { return base }
+
+        let size = base.size
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let pixUI = context.createCGImage(pixelated, from: ext).map { UIImage(cgImage: $0) }
+
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            base.draw(in: CGRect(origin: .zero, size: size))
+            guard let pixUI else { return }
+            for norm in normalizedRects {
+                let target = CGRect(
+                    x: norm.origin.x * size.width,
+                    y: norm.origin.y * size.height,
+                    width: norm.size.width * size.width,
+                    height: norm.size.height * size.height
+                )
+                ctx.cgContext.saveGState()
+                ctx.cgContext.clip(to: target)
+                pixUI.draw(in: CGRect(origin: .zero, size: size))
+                ctx.cgContext.restoreGState()
+            }
         }
     }
 
@@ -209,21 +306,11 @@ enum ImageProcessor {
         }
     }
 
-    // MARK: - Book Spread Split (Cắt đôi trang sách trái / phải)
+    // MARK: - Book Spread Split
 
     static func splitBookSpread(_ image: UIImage) -> [UIImage] {
         let base = normalizeOrientation(image)
         guard let cg = base.cgImage else { return [base] }
-        let w = cg.width
-        let h = cg.height
-        guard w > h * Int(1.05) || w >= 200 else {
-            // Dù dọc hay ngang vẫn cắt đôi theo chiều dọc
-            return splitVerticalHalves(cg: cg)
-        }
-        return splitVerticalHalves(cg: cg)
-    }
-
-    private static func splitVerticalHalves(cg: CGImage) -> [UIImage] {
         let halfW = cg.width / 2
         let h = cg.height
         var results: [UIImage] = []
@@ -233,10 +320,10 @@ enum ImageProcessor {
         if let rightCG = cg.cropping(to: CGRect(x: halfW, y: 0, width: cg.width - halfW, height: h)) {
             results.append(UIImage(cgImage: rightCG, scale: 1.0, orientation: .up))
         }
-        return results.isEmpty ? [UIImage(cgImage: cg)] : results
+        return results.isEmpty ? [base] : results
     }
 
-    // MARK: - ID Photo Segmentation (Tách nền ảnh thẻ bằng Vision offline)
+    // MARK: - ID Photo Segmentation (Vision offline)
 
     static func generateIDPhoto(
         from image: UIImage,
@@ -293,7 +380,7 @@ enum ImageProcessor {
     }
 
     static func composeIDPhotoSheet(singlePhoto: UIImage, countPerRow: Int = 3, rows: Int = 3) -> UIImage {
-        let sheetSize = CGSize(width: 1240, height: 1754) // A4
+        let sheetSize = CGSize(width: 1240, height: 1754)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: sheetSize, format: format).image { ctx in
@@ -342,14 +429,14 @@ enum ImageProcessor {
         return UIImage(cgImage: cropped, scale: 1.0, orientation: .up)
     }
 
-    // MARK: - Watermark Camera Stamp (Đóng dấu thời gian + ghi chú)
+    // MARK: - Watermark Camera Stamp
 
     static func burnTimestampWatermark(_ image: UIImage, note: String) -> UIImage {
         let base = normalizeOrientation(image)
         let size = base.size
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             base.draw(in: CGRect(origin: .zero, size: size))
 
             let df = DateFormatter()
@@ -361,14 +448,7 @@ enum ImageProcessor {
             let fontSize = max(24, size.width * 0.032)
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.monospacedSystemFont(ofSize: fontSize, weight: .bold),
-                .foregroundColor: UIColor.white,
-                .shadow: {
-                    let s = NSShadow()
-                    s.shadowColor = UIColor.black.withAlphaComponent(0.75)
-                    s.shadowBlurRadius = 4
-                    s.shadowOffset = CGSize(width: 1, height: 1)
-                    return s
-                }()
+                .foregroundColor: UIColor.white
             ]
             let ns = fullText as NSString
             let textSize = ns.boundingRect(
@@ -385,7 +465,7 @@ enum ImageProcessor {
                 width: textSize.width + pad,
                 height: textSize.height + pad * 0.8
             )
-            UIColor.black.withAlphaComponent(0.45).setFill()
+            UIColor.black.withAlphaComponent(0.5).setFill()
             UIBezierPath(roundedRect: bgRect, cornerRadius: 12).fill()
 
             ns.draw(

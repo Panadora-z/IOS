@@ -27,6 +27,7 @@ struct PageEditorView: View {
 
     // Share / status alerts
     @State private var shareURL: URL?
+    @State private var shareItems: [Any] = []
     @State private var isConverting = false
     @State private var showDeleteDocConfirm = false
     @State private var showRenameAlert = false
@@ -123,19 +124,25 @@ struct PageEditorView: View {
                             Button {
                                 exportToWord(doc: doc)
                             } label: {
-                                Label("Xuất sang Word (.rtf/.doc)", systemImage: "doc.text")
+                                Label("Xuất sang Word (.docx)", systemImage: "doc.text")
                             }
 
                             Button {
                                 exportToExcel(doc: doc)
                             } label: {
-                                Label("Xuất bảng Excel (.csv)", systemImage: "tablecells")
+                                Label("Xuất bảng Excel (.xlsx)", systemImage: "tablecells")
                             }
 
                             Button {
                                 exportToMarkdown(doc: doc)
                             } label: {
                                 Label("Xuất Markdown (.md)", systemImage: "doc.plaintext")
+                            }
+
+                            Button {
+                                exportAllImages(doc: doc)
+                            } label: {
+                                Label("Xuất từng trang ra Ảnh", systemImage: "photo.stack")
                             }
 
                             Button {
@@ -242,10 +249,12 @@ struct PageEditorView: View {
                     PageReorderSheet(documentId: doc.id)
                 }
                 .sheet(isPresented: .init(
-                    get: { shareURL != nil },
-                    set: { if !$0 { shareURL = nil } }
+                    get: { shareURL != nil || !shareItems.isEmpty },
+                    set: { if !$0 { shareURL = nil; shareItems = [] } }
                 )) {
-                    if let shareURL {
+                    if !shareItems.isEmpty {
+                        ShareSheet(items: shareItems)
+                    } else if let shareURL {
                         ShareSheet(items: [shareURL])
                     }
                 }
@@ -590,19 +599,19 @@ struct PageEditorView: View {
         isConverting = true
         let lang = store.settings.defaultOCRLanguage
         Task {
-            var texts: [String] = []
+            var paired: [(text: String, image: UIImage?)] = []
             for p in doc.pages {
-                if !p.ocrText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    texts.append(p.ocrText)
-                } else if let img = store.pageProcessedImage(for: p) {
-                    let t = await OCRService.recognizeText(in: img, language: lang)
+                let img = store.pageProcessedImage(for: p)
+                var t = p.ocrText
+                if t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let img {
+                    t = await OCRService.recognizeText(in: img, language: lang)
                     store.updatePageOCR(documentId: doc.id, pageId: p.id, text: t)
-                    texts.append(t)
                 }
+                paired.append((text: t, image: img))
             }
             isConverting = false
             do {
-                shareURL = try DocumentExportService.exportWordDocument(title: doc.title, pagesText: texts)
+                shareURL = try DocumentExportService.exportWordDOCX(title: doc.title, pages: paired)
             } catch {
                 alertMessage = error.localizedDescription
             }
@@ -621,10 +630,27 @@ struct PageEditorView: View {
                 return
             }
             do {
-                shareURL = try DocumentExportService.exportExcelCSV(title: doc.title, rows: rows)
+                shareURL = try DocumentExportService.exportExcelXLSX(title: doc.title, rows: rows)
             } catch {
                 alertMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func exportAllImages(doc: ScanDocument) {
+        var urls: [URL] = []
+        for (idx, p) in doc.pages.enumerated() {
+            if let img = store.pageProcessedImage(for: p),
+               let data = img.jpegData(compressionQuality: 0.92) {
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(doc.title)_p\(idx + 1).jpg")
+                try? data.write(to: u, options: [.atomic])
+                urls.append(u)
+            }
+        }
+        if urls.isEmpty {
+            alertMessage = "Không có trang nào để xuất ảnh."
+        } else {
+            shareItems = urls
         }
     }
 
@@ -743,7 +769,7 @@ private struct OCRDetailSheet: View {
                     .buttonStyle(.bordered)
 
                     Button {
-                        if let url = try? DocumentExportService.exportWordDocument(title: "OCR_Export", pagesText: [text]) {
+                        if let url = try? DocumentExportService.exportWordDOCX(title: "OCR_Export", pages: [(text: text, image: store.pageProcessedImage(for: page))]) {
                             shareURL = url
                         }
                     } label: {

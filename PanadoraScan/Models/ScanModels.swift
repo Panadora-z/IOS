@@ -3,23 +3,30 @@ import Foundation
 enum ScanFilterType: String, Codable, CaseIterable, Identifiable {
     case original
     case magicColor
+    case noShadow
+    case lighten = "brighten"
     case blackAndWhite
+    case eco
     case whiteboard
     case grayscale
-    case brighten
-    case highContrast
 
     var id: String { rawValue }
 
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ScanFilterType(rawValue: raw) ?? .magicColor
+    }
+
     var title: String {
         switch self {
-        case .original: return "Ảnh gốc"
-        case .magicColor: return "Siêu nét"
-        case .blackAndWhite: return "Đen trắng"
+        case .original: return "Bản gốc"
+        case .magicColor: return "Tăng cường"
+        case .noShadow: return "Không Bóng"
+        case .lighten: return "Làm sáng"
+        case .blackAndWhite: return "Đen & Trắng"
+        case .eco: return "Sinh thái"
         case .whiteboard: return "Bảng / PPT"
-        case .grayscale: return "Thang xám"
-        case .brighten: return "Làm sáng"
-        case .highContrast: return "Tương phản"
+        case .grayscale: return "Thang độ xám"
         }
     }
 
@@ -27,11 +34,12 @@ enum ScanFilterType: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .original: return "photo"
         case .magicColor: return "wand.and.stars"
+        case .noShadow: return "shadow"
+        case .lighten: return "sun.max"
         case .blackAndWhite: return "circle.lefthalf.filled"
+        case .eco: return "leaf"
         case .whiteboard: return "rectangle.on.rectangle"
         case .grayscale: return "camera.filters"
-        case .brighten: return "sun.max"
-        case .highContrast: return "slider.horizontal.3"
         }
     }
 }
