@@ -19,6 +19,7 @@ targets:
       - path: PanadoraScan/Resources/Assets.xcassets
     settings:
       base:
+        PRODUCT_NAME: PanadoraScan
         PRODUCT_BUNDLE_IDENTIFIER: com.panadora.scan
         INFOPLIST_FILE: PanadoraScan/Resources/Info.plist
         MARKETING_VERSION: "1.0.3"
