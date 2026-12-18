@@ -231,6 +231,8 @@ struct CamScannerCameraView: View {
                 } label: {
                     Label("Auto Scan", systemImage: "sparkles")
                         .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(CSTheme.teal.opacity(0.25), in: Capsule())
@@ -254,6 +256,8 @@ struct CamScannerCameraView: View {
                         VStack(spacing: 4) {
                             Text(mode.rawValue)
                                 .font(.subheadline.weight(active ? .bold : .regular))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(active ? CSTheme.teal : .white.opacity(0.75))
                             Circle()
                                 .fill(active ? CSTheme.teal : .clear)
@@ -276,11 +280,14 @@ struct CamScannerCameraView: View {
                     VStack(spacing: 4) {
                         Image(systemName: "photo.on.rectangle")
                             .font(.title2)
-                        Text("Thư viện").font(.caption2)
+                        Text("Thư viện")
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                     .foregroundStyle(.white)
                 }
-                .frame(width: 72)
+                .frame(width: 76)
             } else {
                 ZStack(alignment: .topTrailing) {
                     Image(uiImage: batchImages.last!)
@@ -295,7 +302,7 @@ struct CamScannerCameraView: View {
                         .foregroundStyle(.white)
                         .offset(x: 6, y: -6)
                 }
-                .frame(width: 72)
+                .frame(width: 76)
             }
 
             Spacer()
@@ -307,10 +314,10 @@ struct CamScannerCameraView: View {
                 ZStack {
                     Circle()
                         .stroke(Color.white, lineWidth: 4)
-                        .frame(width: 74, height: 74)
+                        .frame(width: 72, height: 72)
                     Circle()
                         .fill(CSTheme.teal)
-                        .frame(width: 60, height: 60)
+                        .frame(width: 58, height: 58)
                 }
             }
 
@@ -323,12 +330,14 @@ struct CamScannerCameraView: View {
                 } label: {
                     Text("Xong (\(batchImages.count))")
                         .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(CSTheme.teal, in: Capsule())
                         .foregroundStyle(.white)
                 }
-                .frame(minWidth: 72)
+                .frame(minWidth: 76)
             } else {
                 Button {
                     isBatchMode.toggle()
@@ -336,11 +345,14 @@ struct CamScannerCameraView: View {
                     VStack(spacing: 4) {
                         Image(systemName: isBatchMode ? "square.stack.3d.up.fill" : "square")
                             .font(.title2)
-                        Text(isBatchMode ? "Nhiều tờ" : "1 tờ").font(.caption2)
+                        Text(isBatchMode ? "Nhiều tờ" : "1 tờ")
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                     .foregroundStyle(isBatchMode ? CSTheme.teal : .white)
                 }
-                .frame(width: 72)
+                .frame(width: 76)
             }
         }
         .padding(.horizontal, 22)

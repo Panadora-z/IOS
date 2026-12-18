@@ -11,6 +11,7 @@ struct RootTabView: View {
     @EnvironmentObject private var store: DocumentStore
 
     @State private var activeTab: MainTab = .home
+    @State private var navPath: [UUID] = []
     @State private var showCamera = false
     @State private var initialCameraMode: CameraCaptureMode = .document
     @State private var showIDCardSheet = false
@@ -19,30 +20,37 @@ struct RootTabView: View {
     @State private var showCounterView = false
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                switch activeTab {
-                case .home:
-                    HomeView(
-                        onOpenCamera: { mode in launchMode(mode) },
-                        onOpenAllTools: { activeTab = .tools }
-                    )
-                case .docs:
-                    LibraryView(onOpenCamera: { launchMode(.document) })
-                case .tools:
-                    ToolsHubView(onOpenCamera: { mode in launchMode(mode) })
-                case .settings:
-                    SettingsView()
+        NavigationStack(path: $navPath) {
+            VStack(spacing: 0) {
+                Group {
+                    switch activeTab {
+                    case .home:
+                        HomeView(
+                            onOpenCamera: { mode in launchMode(mode) },
+                            onOpenAllTools: { activeTab = .tools },
+                            onOpenDocument: { docId in navPath.append(docId) }
+                        )
+                    case .docs:
+                        LibraryView(
+                            onOpenCamera: { launchMode(.document) },
+                            onOpenDocument: { docId in navPath.append(docId) }
+                        )
+                    case .tools:
+                        ToolsHubView(
+                            onOpenCamera: { mode in launchMode(mode) }
+                        )
+                    case .settings:
+                        SettingsView()
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 68)
-            }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            customBottomBar
+                customBottomBar
+            }
+            .navigationDestination(for: UUID.self) { docId in
+                PageEditorView(documentId: docId)
+            }
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
         .fullScreenCover(isPresented: $showCamera) {
             CamScannerCameraView(initialMode: initialCameraMode)
         }
@@ -94,25 +102,25 @@ struct RootTabView: View {
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .frame(width: 60, height: 60)
-                        .shadow(color: CSTheme.teal.opacity(0.45), radius: 10, y: 4)
+                        .frame(width: 56, height: 56)
+                        .shadow(color: CSTheme.teal.opacity(0.4), radius: 8, y: 3)
                     Image(systemName: "camera.fill")
-                        .font(.title2.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(.white)
                 }
-                .offset(y: -14)
+                .offset(y: -10)
             }
             .frame(maxWidth: .infinity)
 
             tabButton(tab: .tools, title: "Công cụ", icon: "square.grid.2x2.fill")
             tabButton(tab: .settings, title: "Tôi", icon: "person.fill")
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 6)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
         .background(
             Color(uiColor: .systemBackground)
-                .shadow(color: .black.opacity(0.08), radius: 10, y: -3)
+                .shadow(color: .black.opacity(0.08), radius: 8, y: -2)
                 .ignoresSafeArea(edges: .bottom)
         )
     }
@@ -122,14 +130,18 @@ struct RootTabView: View {
         return Button {
             activeTab = tab
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Image(systemName: icon)
-                    .font(.system(size: 20))
+                    .font(.system(size: 19))
                 Text(title)
-                    .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                    .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .foregroundStyle(selected ? CSTheme.teal : .secondary)
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
         }
+        .buttonStyle(.plain)
     }
 }

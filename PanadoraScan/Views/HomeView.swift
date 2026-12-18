@@ -7,12 +7,16 @@ struct HomeView: View {
 
     let onOpenCamera: (CameraCaptureMode) -> Void
     let onOpenAllTools: () -> Void
+    let onOpenDocument: (UUID) -> Void
 
     @State private var searchText = ""
     @State private var showPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPDFImporter = false
     @State private var shareURL: URL?
+    @State private var renamingDoc: ScanDocument?
+    @State private var renameInput = ""
+    @State private var deletingDoc: ScanDocument?
     @State private var alertMessage: String?
 
     private var recentDocs: [ScanDocument] {
@@ -37,55 +41,88 @@ struct HomeView: View {
     ]
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            searchBarHeader
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    searchBarHeader
+                VStack(alignment: .leading, spacing: 16) {
                     diamondQuickGrid
+                        .padding(.top, 14)
                     recentDocsSection
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, 20)
             }
             .background(CSTheme.groupedBg)
-            .navigationBarHidden(true)
-            .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 30, matching: .images)
-            .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
-                do {
-                    let url = try result.get()
-                    let pages = try PDFService.importPDF(from: url)
-                    let name = url.deletingPathExtension().lastPathComponent
-                    store.createDocument(title: name, images: pages, filter: .original)
-                } catch {
-                    alertMessage = error.localizedDescription
-                }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItems, maxSelectionCount: 30, matching: .images)
+        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
+            do {
+                let url = try result.get()
+                let pages = try PDFService.importPDF(from: url)
+                let name = url.deletingPathExtension().lastPathComponent
+                store.createDocument(title: name, images: pages, filter: .original)
+            } catch {
+                alertMessage = error.localizedDescription
             }
-            .onChange(of: photoItems) { items in
-                guard !items.isEmpty else { return }
-                Task {
-                    var imgs: [UIImage] = []
-                    for item in items {
-                        if let data = try? await item.loadTransferable(type: Data.self),
-                           let img = UIImage(data: data) {
-                            imgs.append(img)
-                        }
+        }
+        .onChange(of: photoItems) { items in
+            guard !items.isEmpty else { return }
+            Task {
+                var imgs: [UIImage] = []
+                for item in items {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        imgs.append(img)
                     }
-                    if !imgs.isEmpty {
-                        store.createDocument(images: imgs)
-                    }
-                    photoItems = []
                 }
+                if !imgs.isEmpty {
+                    store.createDocument(images: imgs)
+                }
+                photoItems = []
             }
-            .sheet(isPresented: .init(
-                get: { shareURL != nil },
-                set: { if !$0 { shareURL = nil } }
-            )) {
-                if let shareURL { ShareSheet(items: [shareURL]) }
+        }
+        .sheet(isPresented: .init(
+            get: { shareURL != nil },
+            set: { if !$0 { shareURL = nil } }
+        )) {
+            if let shareURL { ShareSheet(items: [shareURL]) }
+        }
+        .alert("Đổi tên tài liệu", isPresented: .init(
+            get: { renamingDoc != nil },
+            set: { if !$0 { renamingDoc = nil } }
+        )) {
+            TextField("Tên mới", text: $renameInput)
+            Button("Lưu") {
+                if let doc = renamingDoc {
+                    store.renameDocument(doc.id, title: renameInput)
+                }
+                renamingDoc = nil
             }
-            .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
-                Button("OK") { alertMessage = nil }
-            } message: {
-                Text(alertMessage ?? "")
+            Button("Hủy", role: .cancel) { renamingDoc = nil }
+        }
+        .confirmationDialog(
+            "Xóa tài liệu?",
+            isPresented: .init(
+                get: { deletingDoc != nil },
+                set: { if !$0 { deletingDoc = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Xóa vĩnh viễn", role: .destructive) {
+                if let doc = deletingDoc {
+                    store.deleteDocument(doc.id)
+                }
+                deletingDoc = nil
             }
+            Button("Hủy", role: .cancel) { deletingDoc = nil }
+        } message: {
+            Text(deletingDoc?.title ?? "")
+        }
+        .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
+            Button("OK") { alertMessage = nil }
+        } message: {
+            Text(alertMessage ?? "")
         }
     }
 
@@ -99,6 +136,7 @@ struct HomeView: View {
                     Text("PanadoraScan")
                         .font(.title3.bold())
                         .foregroundStyle(.white)
+                        .lineLimit(1)
                 }
                 Spacer()
                 Button {
@@ -115,7 +153,7 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Tìm tài liệu, chữ OCR bên trong...", text: $searchText)
+                TextField("Tìm tài liệu, chữ OCR...", text: $searchText)
                     .font(.subheadline)
                 if !searchText.isEmpty {
                     Button {
@@ -127,42 +165,43 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, 9)
             .background(Color(uiColor: .systemBackground), in: Capsule())
         }
         .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 14)
         .background(
             LinearGradient(
                 colors: [CSTheme.teal, CSTheme.tealDark],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
+            .ignoresSafeArea(edges: .top)
         )
     }
 
     private var diamondQuickGrid: some View {
         LazyVGrid(columns: gridColumns, spacing: 14) {
-            diamondButton(title: "Quét giấy tờ", icon: "doc.viewfinder.fill", color: CSTheme.teal) {
+            diamondButton(title: "Quét giấy", icon: "doc.viewfinder.fill", color: CSTheme.teal) {
                 onOpenCamera(.document)
             }
             diamondButton(title: "Nhập PDF", icon: "doc.badge.plus", color: .red) {
                 showPDFImporter = true
             }
-            diamondButton(title: "Ảnh thành PDF", icon: "photo.on.rectangle.angled", color: .blue) {
+            diamondButton(title: "Ảnh → PDF", icon: "photo.on.rectangle.angled", color: .blue) {
                 showPhotoPicker = true
             }
             diamondButton(title: "Quét CCCD", icon: "person.text.rectangle.fill", color: .indigo) {
                 onOpenCamera(.idCard)
             }
-            diamondButton(title: "Trích chữ OCR", icon: "text.viewfinder", color: .cyan) {
+            diamondButton(title: "Quét OCR", icon: "text.viewfinder", color: .cyan) {
                 onOpenCamera(.ocr)
             }
-            diamondButton(title: "Ảnh thẻ 3×4", icon: "person.crop.square.fill", color: .purple) {
+            diamondButton(title: "Ảnh thẻ", icon: "person.crop.square.fill", color: .purple) {
                 onOpenCamera(.idPhoto)
             }
-            diamondButton(title: "Quét Sách", icon: "book.pages.fill", color: .orange) {
+            diamondButton(title: "Quét sách", icon: "book.pages.fill", color: .orange) {
                 onOpenCamera(.book)
             }
             diamondButton(title: "Tất cả", icon: "square.grid.2x2.fill", color: .gray) {
@@ -170,24 +209,26 @@ struct HomeView: View {
             }
         }
         .padding(.vertical, 14)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .background(CSTheme.cardBg, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 14)
     }
 
     private func diamondButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 7) {
+            VStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.title3)
                     .foregroundStyle(color)
-                    .frame(width: 46, height: 46)
-                    .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                    .frame(width: 44, height: 44)
+                    .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 13))
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
     }
@@ -218,15 +259,13 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 34)
+                .padding(.horizontal, 16)
                 .background(CSTheme.cardBg, in: RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal, 14)
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(recentDocs) { doc in
-                        NavigationLink(destination: PageEditorView(documentId: doc.id)) {
-                            recentDocRow(doc)
-                        }
-                        .buttonStyle(.plain)
+                        recentDocRow(doc)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -236,62 +275,110 @@ struct HomeView: View {
 
     private func recentDocRow(_ doc: ScanDocument) -> some View {
         HStack(spacing: 12) {
-            if let first = doc.pages.first, let img = store.pageProcessedImage(for: first) {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 56, height: 74)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            } else {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.secondary.opacity(0.18))
-                    .frame(width: 56, height: 74)
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) {
-                    if doc.isPinned {
-                        Image(systemName: "pin.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
-                    Text(doc.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                }
-
-                Text(doc.updatedAt.formatted(date: .numeric, time: .shortened))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 6) {
-                    Label("\(doc.pages.count) trang", systemImage: "doc.plaintext")
-                        .font(.caption2)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(CSTheme.teal.opacity(0.12), in: Capsule())
-                        .foregroundStyle(CSTheme.tealDark)
-
-                    if doc.pages.contains(where: { !$0.ocrText.isEmpty }) {
-                        Text("OCR")
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Color.blue.opacity(0.12), in: Capsule())
-                            .foregroundStyle(.blue)
-                    }
-                }
-            }
-
-            Spacer()
-
             Button {
-                quickExportPDF(doc)
+                onOpenDocument(doc.id)
             } label: {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .padding(8)
+                HStack(spacing: 12) {
+                    if let first = doc.pages.first, let img = store.pageProcessedImage(for: first) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 54, height: 72)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.secondary.opacity(0.18))
+                            .frame(width: 54, height: 72)
+                    }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 5) {
+                            if doc.isPinned {
+                                Image(systemName: "pin.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            }
+                            Text(doc.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+
+                        Text(doc.updatedAt.formatted(date: .numeric, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+
+                        HStack(spacing: 6) {
+                            Text("\(doc.pages.count) trang")
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(CSTheme.teal.opacity(0.12), in: Capsule())
+                                .foregroundStyle(CSTheme.tealDark)
+
+                            if doc.pages.contains(where: { !$0.ocrText.isEmpty }) {
+                                Text("OCR")
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color.blue.opacity(0.12), in: Capsule())
+                                    .foregroundStyle(.blue)
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 4) {
+                Button {
+                    quickExportPDF(doc)
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+
+                Menu {
+                    Button {
+                        onOpenDocument(doc.id)
+                    } label: {
+                        Label("Mở & Chỉnh sửa", systemImage: "pencil.and.outline")
+                    }
+                    Button {
+                        store.togglePin(doc.id)
+                    } label: {
+                        Label(doc.isPinned ? "Bỏ ghim" : "Ghim lên đầu", systemImage: doc.isPinned ? "pin.slash" : "pin")
+                    }
+                    Button {
+                        renameInput = doc.title
+                        renamingDoc = doc
+                    } label: {
+                        Label("Đổi tên", systemImage: "pencil")
+                    }
+                    Button {
+                        quickExportPDF(doc)
+                    } label: {
+                        Label("Xuất PDF", systemImage: "doc.richtext")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        deletingDoc = doc
+                    } label: {
+                        Label("Xóa tài liệu", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 34, height: 34)
+                }
             }
         }
         .padding(10)

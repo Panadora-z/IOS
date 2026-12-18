@@ -83,6 +83,8 @@ struct PerspectiveCropView: View {
                             } label: {
                                 Label(f.title, systemImage: f.systemImage)
                                     .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
                                     .background(selected ? CSTheme.teal : Color.white.opacity(0.14))
@@ -96,8 +98,8 @@ struct PerspectiveCropView: View {
                 }
                 .background(CSTheme.navy)
 
-                // Thanh tác vụ dưới
-                HStack(spacing: 12) {
+                // Thanh tác vụ dưới (4 nút đều nhau, không chen chữ)
+                HStack(spacing: 8) {
                     Button {
                         quad = DocumentQuad(
                             topLeft: CGPoint(x: 0, y: 0),
@@ -106,9 +108,13 @@ struct PerspectiveCropView: View {
                             bottomLeft: CGPoint(x: 0, y: 1)
                         )
                     } label: {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 4) {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            Text("Toàn ảnh").font(.caption2)
+                                .font(.body)
+                            Text("Toàn ảnh")
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                     }
                     .foregroundStyle(.white)
@@ -117,9 +123,13 @@ struct PerspectiveCropView: View {
                     Button {
                         Task { await autoDetectCorners() }
                     } label: {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 4) {
                             Image(systemName: "viewfinder")
-                            Text("Tự bắt mép").font(.caption2)
+                                .font(.body)
+                            Text("Tự bắt mép")
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                     }
                     .foregroundStyle(.white)
@@ -130,9 +140,13 @@ struct PerspectiveCropView: View {
                         rebuildPreview()
                         isPreviewingProcessed = true
                     } label: {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 4) {
                             Image(systemName: "rotate.right")
-                            Text("Xoay").font(.caption2)
+                                .font(.body)
+                            Text("Xoay")
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                     }
                     .foregroundStyle(.white)
@@ -144,26 +158,17 @@ struct PerspectiveCropView: View {
                         }
                         isPreviewingProcessed.toggle()
                     } label: {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 4) {
                             Image(systemName: isPreviewingProcessed ? "crop" : "eye")
-                            Text(isPreviewingProcessed ? "Sửa góc" : "Xem trước").font(.caption2)
+                                .font(.body)
+                            Text(isPreviewingProcessed ? "Sửa góc" : "Xem trước")
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-
-                    Button {
-                        let cropped = ImageProcessor.perspectiveCrop(sourceImage, quad: quad)
-                        let finalImg = ImageProcessor.process(cropped, filter: selectedFilter, rotationDegrees: rotationDegrees)
-                        onConfirm(finalImg, selectedFilter)
-                    } label: {
-                        Label(confirmButtonTitle, systemImage: "checkmark")
-                            .font(.subheadline.bold())
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(CSTheme.teal, in: Capsule())
-                            .foregroundStyle(.white)
-                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -178,6 +183,15 @@ struct PerspectiveCropView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Hủy") { onCancel() }
                         .foregroundStyle(.white)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(confirmButtonTitle) {
+                        let cropped = ImageProcessor.perspectiveCrop(sourceImage, quad: quad)
+                        let finalImg = ImageProcessor.process(cropped, filter: selectedFilter, rotationDegrees: rotationDegrees)
+                        onConfirm(finalImg, selectedFilter)
+                    }
+                    .fontWeight(.bold)
+                    .foregroundStyle(CSTheme.teal)
                 }
             }
             .task {

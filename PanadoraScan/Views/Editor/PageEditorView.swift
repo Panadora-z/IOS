@@ -27,6 +27,7 @@ struct PageEditorView: View {
     // Share / status alerts
     @State private var shareURL: URL?
     @State private var isConverting = false
+    @State private var showDeleteDocConfirm = false
     @State private var alertMessage: String?
 
     private var document: ScanDocument? {
@@ -71,6 +72,7 @@ struct PageEditorView: View {
                 }
                 .navigationTitle(doc.title)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
                         Menu {
@@ -124,6 +126,14 @@ struct PageEditorView: View {
                                 saveCurrentPageToPhotos()
                             } label: {
                                 Label("Lưu trang vào Ảnh", systemImage: "square.and.arrow.down")
+                            }
+
+                            Divider()
+
+                            Button(role: .destructive) {
+                                showDeleteDocConfirm = true
+                            } label: {
+                                Label("Xóa tài liệu này", systemImage: "trash")
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
@@ -226,6 +236,15 @@ struct PageEditorView: View {
                         }
                         appendPhotoItems = []
                     }
+                }
+                .confirmationDialog("Xóa tài liệu này?", isPresented: $showDeleteDocConfirm, titleVisibility: .visible) {
+                    Button("Xóa vĩnh viễn", role: .destructive) {
+                        store.deleteDocument(doc.id)
+                        dismiss()
+                    }
+                    Button("Hủy", role: .cancel) {}
+                } message: {
+                    Text(doc.title)
                 }
                 .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
                     Button("OK") { alertMessage = nil }
@@ -340,6 +359,8 @@ struct PageEditorView: View {
                     } label: {
                         Label(filter.title, systemImage: filter.systemImage)
                             .font(.caption.weight(.medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(isSelected ? CSTheme.teal : Color.secondary.opacity(0.14))
@@ -386,9 +407,13 @@ struct PageEditorView: View {
                 PhotosPicker(selection: $appendPhotoItems, maxSelectionCount: 15, matching: .images) {
                     VStack(spacing: 4) {
                         Image(systemName: "plus.rectangle.on.rectangle")
-                        Text("Thêm ảnh").font(.caption2)
+                            .font(.body)
+                        Text("Thêm ảnh")
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .frame(minWidth: 50)
+                    .frame(minWidth: 58)
                 }
 
                 Button(role: .destructive) {
@@ -400,13 +425,17 @@ struct PageEditorView: View {
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: "trash")
-                        Text("Xóa trang").font(.caption2)
+                            .font(.body)
+                        Text("Xóa trang")
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .frame(minWidth: 50)
+                    .frame(minWidth: 58)
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.vertical, 10)
         }
         .background(.bar)
     }
@@ -415,9 +444,13 @@ struct PageEditorView: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon)
-                Text(title).font(.caption2)
+                    .font(.body)
+                Text(title)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .frame(minWidth: 50)
+            .frame(minWidth: 58)
         }
     }
 

@@ -27,108 +27,109 @@ struct ToolsHubView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    sectionHeader("Chế độ Quét CamScanner")
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ToolTile(title: "Quét thông minh", subtitle: "Camera + Kéo 4 góc", icon: "doc.viewfinder.fill", color: CSTheme.teal) {
-                            onOpenCamera(.document)
-                        }
-                        ToolTile(title: "Quét CCCD / Thẻ", subtitle: "Ghép 2 mặt lên A4", icon: "person.text.rectangle.fill", color: .indigo) {
-                            showIDCardSheet = true
-                        }
-                        ToolTile(title: "Quét Sách 2 trang", subtitle: "Tự cắt đôi Trái/Phải", icon: "book.pages.fill", color: .orange) {
-                            onOpenCamera(.book)
-                        }
-                        ToolTile(title: "Chụp Ảnh Thẻ", subtitle: "Tách nền Trắng/Xanh/Đỏ", icon: "person.crop.square.fill", color: .purple) {
-                            showIDPhotoView = true
-                        }
-                        ToolTile(title: "Chụp Bảng / PPT", subtitle: "Tăng nét chống lóa", icon: "rectangle.on.rectangle", color: .blue) {
-                            onOpenCamera(.whiteboard)
-                        }
-                        ToolTile(title: "Camera Dấu Giờ", subtitle: "Đóng ngày giờ hiện trường", icon: "clock.badge.checkmark", color: .brown) {
-                            onOpenCamera(.watermark)
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                sectionHeader("Chế độ Quét CamScanner")
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ToolTile(title: "Quét thông minh", subtitle: "Camera & kéo 4 góc", icon: "doc.viewfinder.fill", color: CSTheme.teal) {
+                        onOpenCamera(.document)
                     }
-
-                    sectionHeader("Chuyển đổi & OCR Offline")
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ToolTile(title: "Trích chữ OCR", subtitle: "Tiếng Việt + Đa ngữ", icon: "text.viewfinder", color: .cyan) {
-                            showQuickOCRSheet = true
-                        }
-                        PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
-                            ToolTileLabel(title: "Ảnh thành PDF", subtitle: "Chọn nhiều ảnh", icon: "photo.on.rectangle.angled", color: .teal)
-                        }
-                        ToolTile(title: "Nhập file PDF", subtitle: "Mở PDF từ Tệp", icon: "folder.badge.plus", color: .red) {
-                            showPDFImporter = true
-                        }
-                        ToolTile(title: "Ghép trang Collage", subtitle: "2×2, 2×3, 3×3 lên A4", icon: "rectangle.grid.2x2.fill", color: .pink) {
-                            showCollageSheet = true
-                        }
+                    ToolTile(title: "Quét CCCD / Thẻ", subtitle: "Ghép 2 mặt lên A4", icon: "person.text.rectangle.fill", color: .indigo) {
+                        showIDCardSheet = true
                     }
-
-                    sectionHeader("Công cụ PDF & Ký tên")
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ToolTile(title: "Gộp PDF / Tài liệu", subtitle: "Nối nhiều bộ thành 1", icon: "doc.on.doc.fill", color: .purple) {
-                            showMergeSheet = true
-                        }
-                        ToolTile(title: "Tách trang tài liệu", subtitle: "Rút trang lẻ ra bộ mới", icon: "scissors", color: .orange) {
-                            showExtractSheet = true
-                        }
-                        ToolTile(title: "Chữ ký điện tử", subtitle: "Vẽ & lưu nhiều mẫu", icon: "signature", color: .mint) {
-                            showSignatureManager = true
-                        }
+                    ToolTile(title: "Quét Sách", subtitle: "Tự cắt đôi Trái/Phải", icon: "book.pages.fill", color: .orange) {
+                        onOpenCamera(.book)
                     }
-
-                    sectionHeader("Tiện ích thông minh")
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ToolTile(title: "Đếm vật thể trên ảnh", subtitle: "Chạm đếm & Tự nhận diện", icon: "number.circle.fill", color: .blue) {
-                            showCounterView = true
-                        }
-                        ToolTile(title: "Quét QR / Barcode", subtitle: "Đọc mã & mở link", icon: "qrcode.viewfinder", color: .green) {
-                            showQRScanner = true
-                        }
+                    ToolTile(title: "Chụp Ảnh Thẻ", subtitle: "Nền Trắng / Xanh / Đỏ", icon: "person.crop.square.fill", color: .purple) {
+                        showIDPhotoView = true
+                    }
+                    ToolTile(title: "Bảng / PPT", subtitle: "Tăng nét chống lóa", icon: "rectangle.on.rectangle", color: .blue) {
+                        onOpenCamera(.whiteboard)
+                    }
+                    ToolTile(title: "Camera Dấu Giờ", subtitle: "Đóng ngày giờ chụp", icon: "clock.badge.checkmark", color: .brown) {
+                        onOpenCamera(.watermark)
                     }
                 }
-                .padding()
-            }
-            .background(CSTheme.groupedBg)
-            .navigationTitle("Trung tâm Công cụ")
-            .sheet(isPresented: $showIDCardSheet) { IDCardScanSheet() }
-            .sheet(isPresented: $showQRScanner) { QRScannerView() }
-            .sheet(isPresented: $showIDPhotoView) { IDPhotoView() }
-            .sheet(isPresented: $showCounterView) { PhotoCounterView() }
-            .sheet(isPresented: $showCollageSheet) { CollageToolView() }
-            .sheet(isPresented: $showMergeSheet) { MergeDocumentsSheet() }
-            .sheet(isPresented: $showExtractSheet) { ExtractPagesSheet() }
-            .sheet(isPresented: $showSignatureManager) { SignatureManagerSheet() }
-            .sheet(isPresented: $showQuickOCRSheet) { QuickOCRSheet() }
-            .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
-                handlePDFImport(result: result)
-            }
-            .onChange(of: selectedPhotoItems) { items in
-                guard !items.isEmpty else { return }
-                Task {
-                    var imgs: [UIImage] = []
-                    for item in items {
-                        if let data = try? await item.loadTransferable(type: Data.self),
-                           let img = UIImage(data: data) {
-                            imgs.append(img)
-                        }
+
+                sectionHeader("Chuyển đổi & OCR Offline")
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ToolTile(title: "Trích chữ OCR", subtitle: "Tiếng Việt & đa ngữ", icon: "text.viewfinder", color: .cyan) {
+                        showQuickOCRSheet = true
                     }
-                    if !imgs.isEmpty {
-                        store.createDocument(images: imgs)
-                        alertMessage = "Đã nhập \(imgs.count) ảnh vào thư viện."
+                    PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
+                        ToolTileLabel(title: "Ảnh thành PDF", subtitle: "Chọn nhiều ảnh", icon: "photo.on.rectangle.angled", color: .teal)
                     }
-                    selectedPhotoItems = []
+                    .buttonStyle(.plain)
+                    ToolTile(title: "Nhập file PDF", subtitle: "Mở PDF từ Tệp", icon: "folder.badge.plus", color: .red) {
+                        showPDFImporter = true
+                    }
+                    ToolTile(title: "Ghép Collage", subtitle: "2×2, 2×3, 3×3 lên A4", icon: "rectangle.grid.2x2.fill", color: .pink) {
+                        showCollageSheet = true
+                    }
+                }
+
+                sectionHeader("Công cụ PDF & Ký tên")
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ToolTile(title: "Gộp PDF / File", subtitle: "Nối nhiều bộ thành 1", icon: "doc.on.doc.fill", color: .purple) {
+                        showMergeSheet = true
+                    }
+                    ToolTile(title: "Tách trang", subtitle: "Rút trang ra bộ mới", icon: "scissors", color: .orange) {
+                        showExtractSheet = true
+                    }
+                    ToolTile(title: "Chữ ký tay", subtitle: "Vẽ & lưu nhiều mẫu", icon: "signature", color: .mint) {
+                        showSignatureManager = true
+                    }
+                }
+
+                sectionHeader("Tiện ích thông minh")
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ToolTile(title: "Đếm vật thể", subtitle: "Chạm đếm & tự nhận", icon: "number.circle.fill", color: .blue) {
+                        showCounterView = true
+                    }
+                    ToolTile(title: "Quét mã QR", subtitle: "Đọc mã & mở link", icon: "qrcode.viewfinder", color: .green) {
+                        showQRScanner = true
+                    }
                 }
             }
-            .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
-                Button("OK") { alertMessage = nil }
-            } message: {
-                Text(alertMessage ?? "")
+            .padding()
+        }
+        .background(CSTheme.groupedBg)
+        .navigationTitle("Trung tâm Công cụ")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .sheet(isPresented: $showIDCardSheet) { IDCardScanSheet() }
+        .sheet(isPresented: $showQRScanner) { QRScannerView() }
+        .sheet(isPresented: $showIDPhotoView) { IDPhotoView() }
+        .sheet(isPresented: $showCounterView) { PhotoCounterView() }
+        .sheet(isPresented: $showCollageSheet) { CollageToolView() }
+        .sheet(isPresented: $showMergeSheet) { MergeDocumentsSheet() }
+        .sheet(isPresented: $showExtractSheet) { ExtractPagesSheet() }
+        .sheet(isPresented: $showSignatureManager) { SignatureManagerSheet() }
+        .sheet(isPresented: $showQuickOCRSheet) { QuickOCRSheet() }
+        .fileImporter(isPresented: $showPDFImporter, allowedContentTypes: [.pdf]) { result in
+            handlePDFImport(result: result)
+        }
+        .onChange(of: selectedPhotoItems) { items in
+            guard !items.isEmpty else { return }
+            Task {
+                var imgs: [UIImage] = []
+                for item in items {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        imgs.append(img)
+                    }
+                }
+                if !imgs.isEmpty {
+                    store.createDocument(images: imgs)
+                    alertMessage = "Đã nhập \(imgs.count) ảnh vào thư viện."
+                }
+                selectedPhotoItems = []
             }
+        }
+        .alert("Thông báo", isPresented: .constant(alertMessage != nil)) {
+            Button("OK") { alertMessage = nil }
+        } message: {
+            Text(alertMessage ?? "")
         }
     }
 
@@ -180,18 +181,20 @@ private struct ToolTileLabel: View {
                 .frame(width: 42, height: 42)
                 .background(color.gradient, in: RoundedRectangle(cornerRadius: 12))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(14)
         .background(CSTheme.cardBg, in: RoundedRectangle(cornerRadius: 16))
     }

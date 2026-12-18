@@ -7,9 +7,8 @@ struct SettingsView: View {
     @State private var alertMessage: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Quét & Xử lý ảnh") {
+        Form {
+            Section("Quét & Xử lý ảnh") {
                     Picker("Bộ lọc mặc định", selection: Binding(
                         get: { store.settings.defaultFilter },
                         set: { store.settings.defaultFilter = $0; store.save() }
@@ -94,10 +93,17 @@ struct SettingsView: View {
 
                 Section("Thông tin") {
                     LabeledContent("Phiên bản", value: "1.0.0")
-                    LabeledContent("Chế độ hoạt động", value: "100% Offline • Không quảng cáo • Không watermark")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Chế độ hoạt động")
+                        Text("100% Offline • Không quảng cáo • Không watermark")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .navigationTitle("Cài đặt")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .sheet(isPresented: .init(
                 get: { backupURL != nil },
                 set: { if !$0 { backupURL = nil } }
@@ -111,7 +117,6 @@ struct SettingsView: View {
             } message: {
                 Text(alertMessage ?? "")
             }
-        }
     }
 
     private func exportBackup() {
