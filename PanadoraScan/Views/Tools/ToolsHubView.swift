@@ -533,14 +533,10 @@ private struct QuickOCRSheet: View {
                 CamScannerCameraView(initialMode: .ocr)
             }
             .sheet(isPresented: .init(
-                get: { shareURL != nil || !shareItems.isEmpty },
-                set: { if !$0 { shareURL = nil; shareItems = [] } }
+                get: { shareURL != nil },
+                set: { if !$0 { shareURL = nil } }
             )) {
-                if !shareItems.isEmpty {
-                    ShareSheet(items: shareItems)
-                } else if let shareURL {
-                    ShareSheet(items: [shareURL])
-                }
+                if let shareURL { ShareSheet(items: [shareURL]) }
             }
             .onChange(of: selectedPhoto) { item in
                 guard let item else { return }
