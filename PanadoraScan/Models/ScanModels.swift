@@ -164,24 +164,72 @@ enum PDFQuality: String, Codable, CaseIterable, Identifiable {
 
 enum OCRLanguageOption: String, Codable, CaseIterable, Identifiable {
     case vietnameseEnglish
+    case vietnameseOnly
     case englishOnly
+    case chineseSimplified
+    case chineseTraditional
+    case chineseBoth
+    case japanese
+    case korean
+    case thai
+    case french
+    case german
+    case spanish
+    case portuguese
+    case italian
+    case russian
+    case ukrainian
     case multilingual
 
     var id: String { rawValue }
 
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = OCRLanguageOption(rawValue: raw) ?? .vietnameseEnglish
+    }
+
     var title: String {
         switch self {
         case .vietnameseEnglish: return "Tiếng Việt + Anh"
+        case .vietnameseOnly: return "Chỉ Tiếng Việt"
         case .englishOnly: return "Chỉ Tiếng Anh"
-        case .multilingual: return "Đa ngôn ngữ (Việt/Anh/Trung/Nhật/Hàn)"
+        case .chineseSimplified: return "Tiếng Trung Giản thể (简体中文)"
+        case .chineseTraditional: return "Tiếng Trung Phồn thể (繁體中文)"
+        case .chineseBoth: return "Tiếng Trung Giản + Phồn (简/繁)"
+        case .japanese: return "Tiếng Nhật (日本語)"
+        case .korean: return "Tiếng Hàn (한국어)"
+        case .thai: return "Tiếng Thái (ภาษาไทย)"
+        case .french: return "Tiếng Pháp (Français)"
+        case .german: return "Tiếng Đức (Deutsch)"
+        case .spanish: return "Tiếng Tây Ban Nha (Español)"
+        case .portuguese: return "Tiếng Bồ Đào Nha (Português)"
+        case .italian: return "Tiếng Ý (Italiano)"
+        case .russian: return "Tiếng Nga (Русский)"
+        case .ukrainian: return "Tiếng Ukraina (Українська)"
+        case .multilingual: return "Tự động đa ngữ (Việt/Trung/Nhật/Hàn/Âu)"
         }
     }
 
     var recognitionLanguages: [String] {
         switch self {
         case .vietnameseEnglish: return ["vi-VN", "en-US"]
+        case .vietnameseOnly: return ["vi-VN"]
         case .englishOnly: return ["en-US"]
-        case .multilingual: return ["vi-VN", "en-US", "zh-Hans", "ja-JP", "ko-KR"]
+        case .chineseSimplified: return ["zh-Hans", "en-US"]
+        case .chineseTraditional: return ["zh-Hant", "en-US"]
+        case .chineseBoth: return ["zh-Hans", "zh-Hant", "en-US"]
+        case .japanese: return ["ja-JP", "en-US"]
+        case .korean: return ["ko-KR", "en-US"]
+        case .thai: return ["th-TH", "en-US"]
+        case .french: return ["fr-FR", "en-US"]
+        case .german: return ["de-DE", "en-US"]
+        case .spanish: return ["es-ES", "en-US"]
+        case .portuguese: return ["pt-BR", "en-US"]
+        case .italian: return ["it-IT", "en-US"]
+        case .russian: return ["ru-RU", "en-US"]
+        case .ukrainian: return ["uk-UA", "en-US"]
+        case .multilingual:
+            return ["vi-VN", "en-US", "zh-Hans", "zh-Hant", "ja-JP", "ko-KR", "fr-FR", "de-DE", "es-ES", "pt-BR", "it-IT", "ru-RU", "th-TH"]
         }
     }
 }

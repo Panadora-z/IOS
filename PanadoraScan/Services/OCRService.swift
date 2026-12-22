@@ -2,13 +2,41 @@ import UIKit
 import Vision
 
 enum OCRService {
+    private static func makeTextRequest(
+        language: OCRLanguageOption?,
+        usesCorrection: Bool = true,
+        completion: @escaping (VNRequest, Error?) -> Void
+    ) -> VNRecognizeTextRequest {
+        let request = VNRecognizeTextRequest(completionHandler: completion)
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = usesCorrection
+        if #available(iOS 16.0, *) {
+            request.revision = VNRecognizeTextRequestRevision3
+            if language == nil || language == .multilingual {
+                request.automaticallyDetectsLanguage = true
+            }
+        }
+        if let language {
+            let requested = language.recognitionLanguages
+            if let supported = try? request.supportedRecognitionLanguages() {
+                let filtered = requested.filter { supported.contains($0) }
+                if !filtered.isEmpty {
+                    request.recognitionLanguages = filtered
+                }
+            } else {
+                request.recognitionLanguages = requested
+            }
+        }
+        return request
+    }
+
     static func recognizeText(in image: UIImage, language: OCRLanguageOption) async -> String {
         let normalized = ImageProcessor.normalizeOrientation(image)
         guard let cgImage = normalized.cgImage else { return "" }
 
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNRecognizeTextRequest { req, error in
+                let request = makeTextRequest(language: language) { req, error in
                     if let error {
                         print("OCR error:", error)
                         continuation.resume(returning: "")
@@ -17,12 +45,6 @@ enum OCRService {
                     let observations = req.results as? [VNRecognizedTextObservation] ?? []
                     let lines = observations.compactMap { $0.topCandidates(1).first?.string }
                     continuation.resume(returning: lines.joined(separator: "\n"))
-                }
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = true
-                request.recognitionLanguages = language.recognitionLanguages
-                if #available(iOS 16.0, *) {
-                    request.revision = VNRecognizeTextRequestRevision3
                 }
 
                 let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
@@ -36,14 +58,14 @@ enum OCRService {
         }
     }
 
-    /// Phân tích văn bản theo hàng và cột để xuất bảng Excel (CSV).
+    /// Phân tích văn bản theo hàng và cột để xuất bảng Excel (CSV/XLSX).
     static func recognizeTableRows(in image: UIImage, language: OCRLanguageOption) async -> [[String]] {
         let normalized = ImageProcessor.normalizeOrientation(image)
         guard let cgImage = normalized.cgImage else { return [] }
 
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNRecognizeTextRequest { req, error in
+                let request = makeTextRequest(language: language) { req, error in
                     if error != nil {
                         continuation.resume(returning: [])
                         return
@@ -71,12 +93,6 @@ enum OCRService {
 
                     continuation.resume(returning: parsed)
                 }
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = true
-                request.recognitionLanguages = language.recognitionLanguages
-                if #available(iOS 16.0, *) {
-                    request.revision = VNRecognizeTextRequestRevision3
-                }
 
                 let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
                 do {
@@ -98,7 +114,7 @@ enum OCRService {
 
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNRecognizeTextRequest { req, _ in
+                let request = makeTextRequest(language: nil, usesCorrection: false) { req, _ in
                     let obs = req.results as? [VNRecognizedTextObservation] ?? []
                     var rects: [CGRect] = []
                     for item in obs {
@@ -120,11 +136,6 @@ enum OCRService {
                         }
                     }
                     continuation.resume(returning: rects)
-                }
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = false
-                if #available(iOS 16.0, *) {
-                    request.revision = VNRecognizeTextRequestRevision3
                 }
 
                 let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])

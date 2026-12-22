@@ -546,6 +546,8 @@ private struct QuickOCRSheet: View {
 
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var activeModal: QuickModal?
+    @State private var selectedLang: OCRLanguageOption = .vietnameseEnglish
+    @State private var lastImage: UIImage?
     @State private var recognizedText = ""
     @State private var isProcessing = false
     @State private var copied = false
@@ -567,6 +569,20 @@ private struct QuickOCRSheet: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
+                }
+                .padding(.horizontal)
+
+                HStack {
+                    Text("Ngôn ngữ OCR")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("Ngôn ngữ", selection: $selectedLang) {
+                        ForEach(OCRLanguageOption.allCases) { opt in
+                            Text(opt.title).tag(opt)
+                        }
+                    }
+                    .pickerStyle(.menu)
                 }
                 .padding(.horizontal)
 
@@ -620,11 +636,20 @@ private struct QuickOCRSheet: View {
                     ShareSheet(items: [shareURL])
                 }
             }
+            .onAppear {
+                selectedLang = store.settings.defaultOCRLanguage
+            }
+            .onChange(of: selectedLang) { _ in
+                if let lastImage {
+                    processImages([lastImage])
+                }
+            }
             .onChange(of: selectedPhoto) { item in
                 guard let item else { return }
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let img = UIImage(data: data) {
+                        lastImage = img
                         processImages([img])
                     }
                     selectedPhoto = nil
@@ -636,7 +661,7 @@ private struct QuickOCRSheet: View {
     private func processImages(_ images: [UIImage]) {
         guard !images.isEmpty else { return }
         isProcessing = true
-        let lang = store.settings.defaultOCRLanguage
+        let lang = selectedLang
         Task {
             var parts: [String] = []
             for img in images {
