@@ -161,9 +161,114 @@ enum DocumentExportService {
         for (idx, body) in pagesText.enumerated() {
             md += "## Trang \(idx + 1)\n\n\(body)\n\n"
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(sanitize(title)).md")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(PDFService.sanitizeFilename(title)).md")
         try md.write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+
+    @MainActor
+    static func exportPDFFromMarkdown(title: String, markdown: String) throws -> URL {
+        let html = markdownToHTML(title: title, markdown: markdown)
+        let formatter = UIMarkupTextPrintFormatter(markupText: html)
+        let renderer = UIPrintPageRenderer()
+        renderer.addPrintFormatter(formatter, startingAtPageAt: 0)
+
+        let a4Rect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
+        let printable = a4Rect.insetBy(dx: 42, dy: 48)
+        renderer.setValue(NSValue(cgRect: a4Rect), forKey: "paperRect")
+        renderer.setValue(NSValue(cgRect: printable), forKey: "printableRect")
+
+        let pdfData = NSMutableData()
+        UIGraphicsBeginPDFContextToData(pdfData, a4Rect, nil)
+        let pageCount = max(1, renderer.numberOfPages)
+        renderer.prepare(forDrawingPages: NSRange(location: 0, length: pageCount))
+        for i in 0..<pageCount {
+            UIGraphicsBeginPDFPage()
+            renderer.drawPage(at: i, in: UIGraphicsGetPDFContextBounds())
+        }
+        UIGraphicsEndPDFContext()
+
+        let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(PDFService.sanitizeFilename(title)).pdf")
+        try? FileManager.default.removeItem(at: outURL)
+        try (pdfData as Data).write(to: outURL, options: [.atomic])
+        return outURL
+    }
+
+    private static func markdownToHTML(title: String, markdown: String) -> String {
+        var body = ""
+        var inList = false
+        var inCode = false
+
+        func closeList() {
+            if inList { body += "</ul>"; inList = false }
+        }
+
+        for rawLine in markdown.components(separatedBy: .newlines) {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                closeList()
+                if inCode { body += "</pre>"; inCode = false }
+                else { body += "<pre>"; inCode = true }
+                continue
+            }
+            if inCode {
+                body += htmlEscape(rawLine) + "\n"
+                continue
+            }
+            if trimmed.isEmpty {
+                closeList()
+                continue
+            }
+            if trimmed.hasPrefix("### ") {
+                closeList()
+                body += "<h3>\(inlineMD(String(trimmed.dropFirst(4))))</h3>"
+            } else if trimmed.hasPrefix("## ") {
+                closeList()
+                body += "<h2>\(inlineMD(String(trimmed.dropFirst(3))))</h2>"
+            } else if trimmed.hasPrefix("# ") {
+                closeList()
+                body += "<h1>\(inlineMD(String(trimmed.dropFirst(2))))</h1>"
+            } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+                if !inList { body += "<ul>"; inList = true }
+                body += "<li>\(inlineMD(String(trimmed.dropFirst(2))))</li>"
+            } else if trimmed == "---" || trimmed == "***" {
+                closeList()
+                body += "<hr/>"
+            } else {
+                closeList()
+                body += "<p>\(inlineMD(trimmed))</p>"
+            }
+        }
+        closeList()
+        if inCode { body += "</pre>" }
+
+        return """
+        <!DOCTYPE html>
+        <html><head><meta charset="utf-8"><title>\(htmlEscape(title))</title>
+        <style>
+        body{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:13pt;line-height:1.55;color:#111;}
+        h1{font-size:20pt;color:#0f766e;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px;margin-top:0;}
+        h2{font-size:16pt;color:#1e293b;margin-top:16px;}
+        h3{font-size:13.5pt;color:#334155;margin-top:12px;}
+        ul{padding-left:20px;} li{margin:4px 0;}
+        pre{background:#f1f5f9;padding:10px;border-radius:6px;font-family:Menlo,monospace;font-size:10.5pt;white-space:pre-wrap;}
+        code{background:#f1f5f9;padding:1px 4px;border-radius:3px;font-family:Menlo,monospace;}
+        hr{border:none;border-top:1px solid #cbd5e1;margin:14px 0;}
+        </style></head><body>\(body)</body></html>
+        """
+    }
+
+    private static func inlineMD(_ text: String) -> String {
+        var s = htmlEscape(text)
+        s = s.replacingOccurrences(of: #"\*\*(.+?)\*\*"#, with: "<strong>$1</strong>", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"`([^`]+)`"#, with: "<code>$1</code>", options: .regularExpression)
+        return s
+    }
+
+    private static func htmlEscape(_ str: String) -> String {
+        str.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
 
     @MainActor

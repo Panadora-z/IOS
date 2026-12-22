@@ -87,4 +87,53 @@ enum OCRService {
             }
         }
     }
+
+    /// Tự phát hiện vùng chứa thông tin nhạy cảm (CCCD/CMND 9-12 số, SĐT, Email, Số thẻ) để che Mosaic 1 chạm.
+    static func detectSensitiveRects(in image: UIImage) async -> [CGRect] {
+        let normalized = ImageProcessor.normalizeOrientation(image)
+        guard let cgImage = normalized.cgImage else { return [] }
+
+        let pattern = #"(?:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|(?:\+?84|0)(?:[\s.\-]?\d){8,10}|(?:\d[\s\-]?){12,19}|\b\d{9}\b|\b\d{12}\b)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNRecognizeTextRequest { req, _ in
+                    let obs = req.results as? [VNRecognizedTextObservation] ?? []
+                    var rects: [CGRect] = []
+                    for item in obs {
+                        guard let candidate = item.topCandidates(1).first else { continue }
+                        let str = candidate.string
+                        let nsRange = NSRange(str.startIndex..<str.endIndex, in: str)
+                        for match in regex.matches(in: str, range: nsRange) {
+                            guard let range = Range(match.range, in: str),
+                                  let box = try? candidate.boundingBox(for: range)?.boundingBox else { continue }
+                            // Vision dùng gốc dưới-trái; ImageProcessor.applyMosaic dùng gốc trên-trái
+                            let pad: CGFloat = 0.006
+                            let x = max(0, box.minX - pad)
+                            let y = max(0, (1.0 - box.maxY) - pad)
+                            let w = min(1.0 - x, box.width + pad * 2)
+                            let h = min(1.0 - y, box.height + pad * 2)
+                            if w > 0.01 && h > 0.008 {
+                                rects.append(CGRect(x: x, y: y, width: w, height: h))
+                            }
+                        }
+                    }
+                    continuation.resume(returning: rects)
+                }
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = false
+                if #available(iOS 16.0, *) {
+                    request.revision = VNRecognizeTextRequestRevision3
+                }
+
+                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                do {
+                    try handler.perform([request])
+                } catch {
+                    continuation.resume(returning: [])
+                }
+            }
+        }
+    }
 }

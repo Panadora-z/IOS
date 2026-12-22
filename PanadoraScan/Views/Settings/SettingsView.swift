@@ -149,8 +149,8 @@ struct SettingsView: View {
     }
 
     private var appVersionDisplay: String {
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.4"
-        let bld = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.5"
+        let bld = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
         return "\(ver) (Build \(bld))"
     }
 

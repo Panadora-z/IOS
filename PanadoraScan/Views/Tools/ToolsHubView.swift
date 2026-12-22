@@ -9,7 +9,7 @@ struct ToolsHubView: View {
     let onOpenDocument: (UUID) -> Void
 
     private enum ToolSheet: Identifiable {
-        case idCard, qr, idPhoto, counter, collage, pdfPicker, merge, extract, signatures, quickOCR, webToPDF
+        case idCard, qr, idPhoto, counter, collage, pdfPicker, merge, extract, signatures, quickOCR, webToPDF, markdownToPDF
         case docAction(DocumentActionKind)
 
         var id: String {
@@ -25,6 +25,7 @@ struct ToolsHubView: View {
             case .signatures: return "signatures"
             case .quickOCR: return "quickOCR"
             case .webToPDF: return "webToPDF"
+            case .markdownToPDF: return "markdownToPDF"
             case .docAction(let k): return "action_\(k.rawValue)"
             }
         }
@@ -88,6 +89,9 @@ struct ToolsHubView: View {
                     }
                     ToolTile(title: "Xuất Markdown", subtitle: "Định dạng .md sạch sẽ", icon: "doc.plaintext.fill", color: .purple) {
                         activeSheet = .docAction(.markdown)
+                    }
+                    ToolTile(title: "Markdown → PDF", subtitle: "Soạn hoặc mở .md sang PDF", icon: "doc.richtext.fill", color: .mint) {
+                        activeSheet = .markdownToPDF
                     }
                     PhotosPicker(selection: $selectedPhotoItems, maxSelectionCount: 30, matching: .images) {
                         ToolTileLabel(title: "Ảnh thành PDF", subtitle: "Chọn nhiều ảnh", icon: "photo.on.rectangle.angled", color: .teal)
@@ -167,6 +171,7 @@ struct ToolsHubView: View {
             case .signatures: SignatureManagerSheet()
             case .quickOCR: QuickOCRSheet()
             case .webToPDF: WebToPDFView()
+            case .markdownToPDF: MarkdownToPDFSheet()
             case .docAction(let kind): DocumentActionPickerSheet(kind: kind)
             }
         }
@@ -887,6 +892,139 @@ private struct DocumentActionPickerSheet: View {
                     errorMsg = error.localizedDescription
                 }
             }
+        }
+    }
+}
+
+private struct MarkdownToPDFSheet: View {
+    @EnvironmentObject private var store: DocumentStore
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Modal: Identifiable {
+        case filePicker
+        case share(URL)
+
+        var id: String {
+            switch self {
+            case .filePicker: return "filePicker"
+            case .share(let u): return "share_\(u.absoluteString)"
+            }
+        }
+    }
+
+    @State private var title: String = "Tai_Lieu_Markdown"
+    @State private var markdownText: String = "# Tiêu đề tài liệu\n\n- Mục **quan trọng** 1\n- Mục 2\n\n```swift\n// Mã nguồn ví dụ\nprint(\"PanadoraScan\")\n```"
+    @State private var modal: Modal?
+    @State private var alertMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    TextField("Tên file PDF", text: $title)
+                        .textFieldStyle(.roundedBorder)
+
+                    Button {
+                        modal = .filePicker
+                    } label: {
+                        Label("Mở .md", systemImage: "folder")
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+
+                TextEditor(text: $markdownText)
+                    .font(.system(.subheadline, design: .monospaced))
+                    .padding(8)
+                    .background(Color(uiColor: .secondarySystemBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal)
+
+                HStack(spacing: 10) {
+                    Button {
+                        saveToLibrary()
+                    } label: {
+                        Label("Lưu Thư viện", systemImage: "square.and.arrow.down")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(markdownText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    Button {
+                        exportOnlyPDF()
+                    } label: {
+                        Label("Xuất PDF", systemImage: "doc.richtext")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(markdownText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding([.horizontal, .bottom])
+            }
+            .navigationTitle("Markdown → PDF")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+            .sheet(item: $modal) { active in
+                switch active {
+                case .filePicker:
+                    DocumentPickerView(contentTypes: [.plainText], allowsMultipleSelection: false) { urls in
+                        modal = nil
+                        guard let url = urls.first else { return }
+                        let accessed = url.startAccessingSecurityScopedResource()
+                        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                        if let content = try? String(contentsOf: url, encoding: .utf8) {
+                            markdownText = content
+                            title = url.deletingPathExtension().lastPathComponent
+                        } else {
+                            alertMessage = "Không đọc được file văn bản UTF-8 này."
+                        }
+                    } onCancel: {
+                        modal = nil
+                    }
+                case .share(let url):
+                    ShareSheet(items: [url])
+                }
+            }
+            .alert("Thông báo", isPresented: Binding(
+                get: { alertMessage != nil },
+                set: { if !$0 { alertMessage = nil } }
+            )) {
+                Button("OK") { alertMessage = nil }
+            } message: {
+                Text(alertMessage ?? "")
+            }
+        }
+    }
+
+    private func exportOnlyPDF() {
+        do {
+            let url = try DocumentExportService.exportPDFFromMarkdown(title: title, markdown: markdownText)
+            modal = .share(url)
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+    }
+
+    private func saveToLibrary() {
+        do {
+            let url = try DocumentExportService.exportPDFFromMarkdown(title: title, markdown: markdownText)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let images = try PDFService.importPDF(from: url, renderScale: 2.0)
+            guard !images.isEmpty else {
+                alertMessage = "Không dựng được trang PDF từ Markdown."
+                return
+            }
+            store.createDocument(title: title, tags: ["Markdown"], images: images, filter: .original)
+            dismiss()
+        } catch {
+            alertMessage = error.localizedDescription
         }
     }
 }

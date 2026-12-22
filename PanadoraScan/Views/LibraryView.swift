@@ -340,6 +340,7 @@ struct LibraryView: View {
                         Image(uiImage: img)
                             .resizable()
                             .scaledToFill()
+                            .id("grid_\(first.id.uuidString)_\(first.revision)")
                             .frame(height: 175)
                             .frame(maxWidth: .infinity)
                             .clipped()
@@ -413,6 +414,7 @@ struct LibraryView: View {
                                 Image(uiImage: img)
                                     .resizable()
                                     .scaledToFill()
+                                    .id("list_\(first.id.uuidString)_\(first.revision)")
                                     .frame(width: 48, height: 64)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                             } else {

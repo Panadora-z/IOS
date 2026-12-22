@@ -334,6 +334,7 @@ struct HomeView: View {
                         Image(uiImage: img)
                             .resizable()
                             .scaledToFill()
+                            .id("\(first.id.uuidString)_\(first.revision)")
                             .frame(width: 54, height: 72)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     } else {

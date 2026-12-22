@@ -413,9 +413,11 @@ final class DocumentStore: ObservableObject {
         ensureDirectories()
 
         for entry in entries {
-            if entry.path.contains("Pages/"), let name = entry.path.components(separatedBy: "Pages/").last, !name.isEmpty, !name.contains("/") {
+            if entry.path.contains("Pages/"), let name = entry.path.components(separatedBy: "Pages/").last,
+               !name.isEmpty, !name.contains("/"), !name.contains("..") {
                 try? entry.data.write(to: pagesURL.appendingPathComponent(name), options: [.atomic])
-            } else if entry.path.contains("Signatures/"), let name = entry.path.components(separatedBy: "Signatures/").last, !name.isEmpty, !name.contains("/") {
+            } else if entry.path.contains("Signatures/"), let name = entry.path.components(separatedBy: "Signatures/").last,
+                      !name.isEmpty, !name.contains("/"), !name.contains("..") {
                 try? entry.data.write(to: signaturesURL.appendingPathComponent(name), options: [.atomic])
             }
         }

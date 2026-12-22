@@ -70,6 +70,8 @@ struct PageMarkupView: View {
     @State private var stampSavedOffset: CGSize = .zero
     @State private var stampActiveDrag: CGSize = .zero
     @State private var isRemovingInk = false
+    @State private var isDetectingPII = false
+    @State private var markupAlert: String?
 
     private var totalStampOffset: CGSize {
         CGSize(width: stampSavedOffset.width + stampActiveDrag.width, height: stampSavedOffset.height + stampActiveDrag.height)
@@ -197,8 +199,8 @@ struct PageMarkupView: View {
                             imageFrameSize = aspectFitRect(imageSize: workingImage.size, in: newSize).size
                         }
 
-                        if isRemovingInk {
-                            ProgressView("Đang xóa mực viết tay...")
+                        if isRemovingInk || isDetectingPII {
+                            ProgressView(isRemovingInk ? "Đang xóa mực viết tay..." : "Đang tìm số CCCD/SĐT/Email...")
                                 .padding(14)
                                 .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 12))
                         }
@@ -252,6 +254,20 @@ struct PageMarkupView: View {
                                 .frame(minWidth: 68)
                                 .padding(.vertical, 7)
                             }
+
+                            Button {
+                                runAutoMosaicPII()
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: "eye.slash")
+                                    Text("Tự che PII")
+                                        .font(.caption2)
+                                        .lineLimit(1)
+                                }
+                                .frame(minWidth: 68)
+                                .padding(.vertical, 7)
+                            }
+                            .disabled(isDetectingPII)
                         }
                         .padding(.horizontal, 10)
                     }
@@ -336,6 +352,14 @@ struct PageMarkupView: View {
                 }
                 Button("Hủy", role: .cancel) { newTextInput = "" }
             }
+            .alert("Thông báo", isPresented: Binding(
+                get: { markupAlert != nil },
+                set: { if !$0 { markupAlert = nil } }
+            )) {
+                Button("OK") { markupAlert = nil }
+            } message: {
+                Text(markupAlert ?? "")
+            }
         }
     }
 
@@ -352,6 +376,22 @@ struct PageMarkupView: View {
             await MainActor.run {
                 workingImage = cleaned
                 isRemovingInk = false
+            }
+        }
+    }
+
+    private func runAutoMosaicPII() {
+        isDetectingPII = true
+        let current = workingImage
+        Task {
+            let found = await OCRService.detectSensitiveRects(in: current)
+            isDetectingPII = false
+            if found.isEmpty {
+                markupAlert = "Không phát hiện số CCCD, SĐT, Email hay số thẻ nào trên trang."
+            } else {
+                selectedTool = .mosaic
+                mosaicRects.append(contentsOf: found)
+                markupAlert = "Đã tự khoanh \(found.count) vùng thông tin nhạy cảm bằng Mosaic."
             }
         }
     }
