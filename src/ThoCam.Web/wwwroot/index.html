@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Panadora" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <title>Panadora — Bộ công cụ Camera &amp; Mạng</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="loginOverlay">
+    <div class="card login-card">
+      <img src="/icon.svg" alt="Panadora" width="76" height="76" style="border-radius:18px;margin-bottom:8px" />
+      <h2 style="font-size:20px">Panadora Mobile Web</h2>
+      <p class="sub" style="margin:0 0 14px">Nhập mã PIN 6 số hiển thị trên máy tính Windows để kết nối an toàn.</p>
+      <input id="pinInput" type="password" inputmode="numeric" autocomplete="one-time-code" placeholder="Nhập mã PIN..." />
+      <button id="pinSubmitBtn" class="primary" style="width:100%">Kết nối Panadora</button>
+      <p id="pinErr" class="item-meta" style="color:var(--err);margin-top:8px"></p>
+      <p class="sub" style="margin-top:16px">Copyright &copy; 2026 Panadora</p>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <header>
+    <div>
+      <h1>Panadora</h1>
+      <div id="headerProj" class="sub">Đang tải dự án...</div>
+    </div>
+    <button id="logoutBtn" style="min-height:34px;padding:4px 10px;font-size:12px">Khóa PIN</button>
+  </header>
+
+  <main>
+    <!-- TAB 1: SCAN -->
+    <section id="tab-scan" class="tab-panel active">
+      <div class="card">
+        <h2>Quét thiết bị LAN (ONVIF / SADP / TCP)</h2>
+        <div class="grid2">
+          <div>
+            <label>Card mạng máy chủ</label>
+            <select id="nicSelect"></select>
+          </div>
+          <div>
+            <label>Chế độ quét</label>
+            <select id="presetSelect">
+              <option value="Cctv">CCTV (80,554,8000,37777...)</option>
+              <option value="Web">Web (80,443,8080,8443)</option>
+              <option value="NvrSdk">NVR / SDK</option>
+              <option value="Full">Toàn bộ cổng phổ biến</option>
+            </select>
+          </div>
+        </div>
+        <label>Dải IP tùy chọn (để trống để quét subnet hiện tại)</label>
+        <input id="customRange" placeholder="vd: 192.168.1.1/24 hoặc 192.168.1.50-100" />
+        <div class="btn-row">
+          <button id="scanBtn" class="primary">▶ Bắt đầu quét LAN</button>
+          <button id="refreshNicsBtn">↻ Làm mới NIC</button>
+        </div>
+        <div id="scanList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <h2>Truy vấn thiết bị &amp; RTSP</h2>
+        <div class="grid2">
+          <div><label>IP / Host</label><input id="devHost" placeholder="192.168.1.64" /></div>
+          <div><label>Cổng</label><input id="devPort" type="number" value="80" /></div>
+          <div><label>Tài khoản</label><input id="devUser" value="admin" /></div>
+          <div><label>Mật khẩu</label><input id="devPass" type="password" placeholder="••••••" /></div>
+        </div>
+        <label>Hãng RTSP</label>
+        <select id="rtspFamily"></select>
+        <div class="btn-row">
+          <button id="btnOnvif">ONVIF</button>
+          <button id="btnIsapi">Hikvision ISAPI</button>
+          <button id="btnDahua">Dahua CGI</button>
+          <button id="btnRtsp" class="primary">Kiểm tra RTSP</button>
+        </div>
+        <pre id="devOut" class="out">Chọn thiết bị hoặc nhập IP để kiểm tra.</pre>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROJECTS -->
+    <section id="tab-projects" class="tab-panel">
+      <div class="card">
+        <h2>Dự án hiện tại</h2>
+        <label>Tên dự án</label><input id="pName" />
+        <div class="grid2">
+          <div><label>Khách hàng</label><input id="pClient" /></div>
+          <div><label>Điện thoại</label><input id="pPhone" /></div>
+        </div>
+        <div class="btn-row">
+          <button id="saveProjBtn" class="primary">Lưu dự án</button>
+          <button id="newProjBtn">+ Dự án mới</button>
+          <button id="exportCsvBtn">Xuất vật tư CSV</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Danh sách dự án</h2>
+        <div id="projList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <h2>Theo dõi bảo hành</h2>
+        <div id="warrantyList" class="list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TOOLS -->
+    <section id="tab-tools" class="tab-panel">
+      <div class="card">
+        <h2>Chẩn đoán mạng</h2>
+        <div class="grid2">
+          <div><label>IP / Tên miền</label><input id="diagHost" value="1.1.1.1" /></div>
+          <div><label>Cổng (TCP Ping / Port)</label><input id="diagPorts" value="80, 554, 8000, 37777" /></div>
+        </div>
+        <div class="btn-row">
+          <button id="btnPing" class="primary">TCP Ping</button>
+          <button id="btnPorts">Quét cổng</button>
+          <button id="btnCgnat">CGNAT</button>
+          <button id="btnDoh">DoH DNS</button>
+        </div>
+        <pre id="diagOut" class="out">Sẵn sàng chẩn đoán.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Tính ổ cứng (HDD / RAID)</h2>
+        <div class="grid2">
+          <div><label>Số camera</label><input id="hddCams" type="number" value="8" /></div>
+          <div><label>Độ phân giải (MP)</label><input id="hddMp" type="number" step="0.5" value="2" /></div>
+          <div><label>FPS</label><input id="hddFps" type="number" value="15" /></div>
+          <div><label>Số ngày lưu</label><input id="hddDays" type="number" value="30" /></div>
+          <div><label>Chuẩn nén</label>
+            <select id="hddCodec"><option value="0">H.265</option><option value="1">H.264</option><option value="2">MPEG4</option><option value="3">MJPEG</option></select>
+          </div>
+          <div><label>RAID</label>
+            <select id="hddRaid"><option value="0">None</option><option value="1">RAID 0</option><option value="2">RAID 1</option><option value="3" selected>RAID 5</option><option value="4">RAID 6</option></select>
+          </div>
+          <div><label>Số ổ</label><input id="hddDrives" type="number" value="4" /></div>
+          <div><label>Dung lượng/ổ (TB)</label><input id="hddSize" type="number" value="4" /></div>
+        </div>
+        <button id="btnCalcHdd" class="primary">Tính lưu trữ</button>
+        <pre id="hddOut" class="out"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Tính Subnet CIDR &amp; Tra OUI MAC</h2>
+        <div class="grid2">
+          <div><label>IP/CIDR</label><input id="subCidr" value="192.168.1.14/24" /></div>
+          <div><label>Địa chỉ MAC (OUI)</label><input id="ouiMac" placeholder="44:19:B6:00:00:01" /></div>
+        </div>
+        <div class="btn-row">
+          <button id="btnSubnet">Tính Subnet</button>
+          <button id="btnOui">Tra OUI</button>
+        </div>
+        <pre id="subOut" class="out"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Tra cứu Catalog Camera</h2>
+        <input id="catSearch" placeholder="Tìm hãng / model (vd: DS-2CD, Dahua, Tapo...)" />
+        <button id="btnCat">Tìm kiếm</button>
+        <div id="catList" class="list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: QUOTE & VIETQR -->
+    <section id="tab-quote" class="tab-panel">
+      <div class="card">
+        <h2>Thêm hạng mục báo giá</h2>
+        <input id="qLineName" placeholder="Tên vật tư / nhân công" />
+        <div class="grid2">
+          <div><label>Số lượng</label><input id="qLineQty" type="number" value="1" /></div>
+          <div><label>Đơn giá (VND)</label><input id="qLinePrice" type="number" value="950000" /></div>
+        </div>
+        <button id="btnAddLine" class="primary">+ Thêm vào báo giá</button>
+        <div id="quoteLines" class="list"></div>
+        <pre id="quoteTotals" class="out"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Chiết khấu, VAT &amp; VietQR nhận cọc</h2>
+        <div class="grid2">
+          <div><label>Chiết khấu (%)</label><input id="qDisc" type="number" value="0" /></div>
+          <div><label>VAT (%)</label><input id="qVat" type="number" value="8" /></div>
+          <div><label>Tiền cọc (VND)</label><input id="qDep" type="number" value="0" /></div>
+          <div><label>Bật VAT</label><select id="qVatOn"><option value="false">Không</option><option value="true">Có</option></select></div>
+          <div><label>Ngân hàng NAPAS</label><select id="qBank"></select></div>
+          <div><label>Số tài khoản</label><input id="qAcct" placeholder="0123456789" /></div>
+        </div>
+        <div class="btn-row">
+          <button id="btnSaveQuote" class="primary">Cập nhật &amp; tạo VietQR</button>
+          <button id="btnPdfQuote">PDF Báo giá</button>
+          <button id="btnPdfAcc">PDF Nghiệm thu</button>
+          <button id="btnXlsx">Excel .xlsx</button>
+        </div>
+        <div id="qrWrap" class="qr-box"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SETTINGS & BACKUP -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <h2>Sao lưu &amp; Khôi phục (.panabak AES-256-GCM)</h2>
+        <label>Mật khẩu mã hóa / giải mã (tùy chọn)</label>
+        <input id="bakPass" type="password" placeholder="Để trống nếu không mã hóa" />
+        <div class="btn-row">
+          <button id="btnExpBak" class="primary">Tải bản sao lưu</button>
+        </div>
+        <label style="margin-top:12px">Nhập tệp .panabak / .thocambak</label>
+        <input id="bakFile" type="file" accept=".panabak,.thocambak" />
+        <button id="btnImpBak">Nhập &amp; gộp sao lưu</button>
+        <pre id="bakOut" class="out"></pre>
+      </div>
+
+      <div class="card">
+        <h2>Mã QR mở nhanh trên điện thoại khác</h2>
+        <div class="qr-box"><img src="/api/connect-qr" alt="QR kết nối" /></div>
+      </div>
+
+      <div class="card">
+        <h2>Nhật ký lỗi (đã che mật khẩu)</h2>
+        <div class="btn-row">
+          <button id="btnLoadLogs">Tải nhật ký</button>
+          <button id="btnClearLogs" class="danger">Xóa nhật ký</button>
+        </div>
+        <pre id="logOut" class="out"></pre>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="active" data-tab="scan"><span class="ico">📡</span>Quét LAN</button>
+    <button data-tab="projects"><span class="ico">📁</span>Dự án</button>
+    <button data-tab="tools"><span class="ico">🛠</span>Công cụ</button>
+    <button data-tab="quote"><span class="ico">🧾</span>Báo giá</button>
+    <button data-tab="settings"><span class="ico">⚙</span>Cài đặt</button>
+  </nav>
+
+  <script src="/app.js"></script>
+</body>
+</html>

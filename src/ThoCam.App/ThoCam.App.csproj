@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ThoCam.Core\ThoCam.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <AssemblyName>Panadora</AssemblyName>
+    <Product>Panadora</Product>
+    <AssemblyTitle>Panadora</AssemblyTitle>
+    <Company>Panadora</Company>
+    <Authors>Panadora</Authors>
+    <Copyright>Copyright (C) 2026 Panadora. All rights reserved.</Copyright>
+    <Description>Panadora — Bộ công cụ hiện trường cho kỹ thuật viên Camera &amp; Mạng</Description>
+    <Version>1.0.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>

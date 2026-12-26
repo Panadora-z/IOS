@@ -1,0 +1,168 @@
+<UserControl x:Class="ThoCam.App.Views.ScanView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="Quét mạng LAN &amp; Khám phá thiết bị" FontSize="22" FontWeight="Bold"
+                       Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Kế hoạch đổi IP hàng loạt" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OnBatchIpPlanClick"/>
+                <Button Content="Làm mới NIC" Style="{StaticResource SecondaryButton}" Click="OnRefreshNicClick"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Master-Detail Split -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.25*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Column: NIC + Scan Controls + Device Table -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- NIC Card -->
+                <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="85"/>
+                            <ColumnDefinition Width="0.85*"/>
+                            <ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="1.35*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="Card mạng:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                        <ComboBox x:Name="NicCombo" Grid.Column="1" Grid.ColumnSpan="3" DisplayMemberPath="Name" Margin="0,0,0,8" SelectionChanged="OnNicChanged"/>
+
+                        <TextBlock Grid.Row="1" Text="Địa chỉ IP:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                        <TextBlock x:Name="IpText" Grid.Row="1" Grid.Column="1" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Subnet / CIDR:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="8,2"/>
+                        <TextBlock x:Name="SubnetText" Grid.Row="1" Grid.Column="3" FontFamily="Consolas" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2"/>
+
+                        <TextBlock Grid.Row="2" Text="Gateway:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2"/>
+                        <TextBlock x:Name="GatewayText" Grid.Row="2" Grid.Column="1" FontFamily="Consolas" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,2"/>
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="Host khả dụng:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="8,2"/>
+                        <TextBlock x:Name="HostsText" Grid.Row="2" Grid.Column="3" FontFamily="Consolas" Foreground="{DynamicResource AccentBrush}" Margin="0,2"/>
+                    </Grid>
+                </Border>
+
+                <!-- Scan Controls -->
+                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="PresetCctv" Content="CCTV" IsChecked="True" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                <RadioButton x:Name="PresetWeb" Content="Web" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                <RadioButton x:Name="PresetNvr" Content="NVR/SDK" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                <RadioButton x:Name="PresetFull" Content="Full" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button x:Name="ScanBtn" Content="▶ Bắt đầu quét LAN" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" Click="OnStartScanClick"/>
+                        </DockPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="CustomRangeBox" ToolTip="VD: 192.168.1.1-50 hoặc 192.168.1.0/24 (để trống để quét theo card mạng)"/>
+                            <TextBlock x:Name="ScanStatusText" Grid.Column="1" Text="Sẵn sàng" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Detected Devices Table -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="0">
+                    <DataGrid x:Name="DevicesGrid" SelectionChanged="OnDeviceSelected" IsReadOnly="True">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="IP" Binding="{Binding IpAddress}" Width="108"/>
+                            <DataGridTextColumn Header="Hãng" Binding="{Binding EffectiveVendor}" Width="78"/>
+                            <DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="120"/>
+                            <DataGridTextColumn Header="Cổng mở" Binding="{Binding OpenPortsSummary}" Width="*" MinWidth="95"/>
+                            <DataGridTextColumn Header="Tuyến IP" Binding="{Binding IpRoute}" Width="82"/>
+                            <DataGridTextColumn Header="ms" Binding="{Binding LatencyMs}" Width="44"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </Grid>
+
+            <!-- Right Column: Device Inspector & Quick Actions -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorder}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="CHI TIẾT &amp; THAO TÁC THIẾT BỊ" FontSize="12" FontWeight="Bold"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,10"/>
+
+                        <TextBlock x:Name="SelectedSummaryText" Text="Chọn một thiết bị ở danh sách bên trái (hoặc nhập IP trực tiếp bên dưới)."
+                                   TextWrapping="Wrap" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10"/>
+
+                        <TextBlock x:Name="ConflictBanner" Visibility="Collapsed" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource DangerBrush}" FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="95"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="IP / Cổng:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,4"/>
+                            <Grid Grid.Column="1" Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="72"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TargetIpBox" Text="192.168.1.64"/>
+                                <TextBox x:Name="TargetPortBox" Grid.Column="2" Text="80"/>
+                            </Grid>
+
+                            <TextBlock Grid.Row="1" Text="Tài khoản:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,4"/>
+                            <TextBox x:Name="UserBox" Grid.Row="1" Grid.Column="1" Text="admin" Margin="0,4"/>
+
+                            <TextBlock Grid.Row="2" Text="Mật khẩu:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,4"/>
+                            <PasswordBox x:Name="PassBox" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
+
+                            <TextBlock Grid.Row="3" Text="Hãng / RTSP:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,4"/>
+                            <ComboBox x:Name="VendorCombo" Grid.Row="3" Grid.Column="1" Margin="0,4"/>
+                        </Grid>
+
+                        <WrapPanel Margin="0,6,0,10">
+                            <Button Content="Đọc ONVIF" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6" Click="OnReadOnvifClick"/>
+                            <Button Content="Đọc ISAPI" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6" Click="OnReadIsapiClick"/>
+                            <Button Content="Đọc Dahua CGI" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6" Click="OnReadDahuaClick"/>
+                            <Button Content="Kiểm tra RTSP" Style="{StaticResource PrimaryButton}" Margin="0,0,6,6" Click="OnCheckRtspClick"/>
+                            <Button Content="Mở Web" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6" Click="OnOpenWebClick"/>
+                            <Button Content="Gắn vào dự án" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6" Click="OnAttachToProjectClick"/>
+                            <Button Content="Lưu mật khẩu (DPAPI)" Style="{StaticResource SecondaryButton}" Margin="0,0,6,6" Click="OnSaveSecretClick"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="Kết quả truy vấn / Chẩn đoán:" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,4"/>
+                        <TextBox x:Name="DeviceOutputBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                                 MinHeight="180" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

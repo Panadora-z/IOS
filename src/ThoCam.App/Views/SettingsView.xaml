@@ -1,0 +1,87 @@
+<UserControl x:Class="ThoCam.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer Margin="20" VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="920" HorizontalAlignment="Left">
+            <TextBlock Text="Cài đặt, Sao lưu &amp; Nhật ký hệ thống" FontSize="22" FontWeight="Bold"
+                       Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,14"/>
+
+            <!-- General -->
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="CHUNG" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="DarkThemeCheck" Content="Giao diện tối (Dark mode — phím tắt Ctrl+D)" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8" Click="OnToggleThemeClick"/>
+                    <CheckBox x:Name="RepairTradeCheck" Content="Bật chế độ nghề bổ sung: Sửa máy tính &amp; máy in" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="KeepScreenCheck" Content="Giữ màn hình luôn sáng khi kiểm tra camera" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="Hồ sơ nhà thầu mặc định (in trên báo giá / biên bản):" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,4"/>
+                    <WrapPanel Margin="0,0,0,8">
+                        <TextBox x:Name="ContractorNameBox" Width="260" Margin="0,0,8,4" ToolTip="Tên đơn vị / Cửa hàng"/>
+                        <TextBox x:Name="ContractorHotlineBox" Width="150" Margin="0,0,8,4" ToolTip="Hotline"/>
+                        <TextBox x:Name="ContractorAddrBox" Width="280" Margin="0,0,0,4" ToolTip="Địa chỉ"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Discovery Settings -->
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="NÂNG CAO: KHÁM PHÁ MẠNG (DISCOVERY)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,10"/>
+                    <WrapPanel Margin="0,0,0,8">
+                        <CheckBox x:Name="DiscOnvifCheck" Content="ONVIF WS-Discovery" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,14,4"/>
+                        <CheckBox x:Name="DiscSadpCheck" Content="Hikvision SADP (37020)" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,14,4"/>
+                        <CheckBox x:Name="DiscUniviewCheck" Content="Uniview WS" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,14,4"/>
+                        <CheckBox x:Name="DiscTcpCheck" Content="Quét cổng TCP" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,14,4"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                        <TextBlock Text="Thời gian nghe (ms):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="ListenMsBox" Width="80" Margin="0,0,12,0"/>
+                        <TextBlock Text="Cổng bổ sung (tối đa 16):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="ExtraPortsBox" Width="220" Margin="0,0,12,0" ToolTip="VD: 8081, 8888, 9001"/>
+                        <Button Content="Lưu cài đặt" Style="{StaticResource PrimaryButton}" Click="OnSaveSettingsClick"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Backup & Merge -->
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="SAO LƯU, KHÔI PHỤC &amp; GỘP DỮ LIỆU (.panabak)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Bản sao lưu gồm mọi dự án, kho vật tư/combo, cài đặt và mã kiểm tra SHA-256. Tuyệt đối KHÔNG chứa mật khẩu camera."
+                               Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <WrapPanel>
+                        <TextBlock Text="Mật khẩu mã hóa AES-256 (tùy chọn):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                        <PasswordBox x:Name="BackupPassBox" Width="180" Margin="0,0,10,4"/>
+                        <Button Content="Xuất tệp sao lưu (.panabak)" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" Click="OnExportBackupClick"/>
+                        <Button Content="Nhập &amp; Gộp sao lưu" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4" Click="OnImportBackupClick"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Error Log -->
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="NHẬT KÝ LỖI CỤC BỘ (ĐÃ TỰ ĐỘNG CHE MẬT KHẨU &amp; TOKEN)" FontSize="12" FontWeight="Bold"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Tải lại" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Click="OnRefreshLogClick"/>
+                            <Button Content="Xóa nhật ký" Style="{StaticResource SecondaryButton}" Click="OnClearLogClick"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                             Height="140" FontFamily="Consolas" FontSize="11.5" VerticalScrollBarVisibility="Auto"/>
+                </StackPanel>
+            </Border>
+
+            <!-- About & Credits -->
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                    <TextBlock Text="THÔNG TIN ỨNG DỤNG &amp; BẢN QUYỀN" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,8"/>
+                    <TextBlock Text="Panadora — Bộ công cụ hiện trường cho kỹ thuật viên Camera &amp; Mạng" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                    <TextBlock Text="Phát triển &amp; Bản quyền: © 2026 Panadora  •  Phiên bản 1.0.0 (.NET 9 Desktop)" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

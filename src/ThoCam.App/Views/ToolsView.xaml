@@ -1,0 +1,231 @@
+<UserControl x:Class="ThoCam.App.Views.ToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Bộ công cụ Chẩn đoán mạng, Tính toán &amp; Tra cứu" FontSize="22" FontWeight="Bold"
+                   Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,12"/>
+
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
+            <!-- Sub-tab 1: Network Diagnostics -->
+            <TabItem Header="Chẩn đoán mạng">
+                <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="TCP Ping &amp; Jitter / Kiểm tra cổng / Traceroute &amp; CGNAT" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Đích:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="DiagHostBox" Width="150" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Cổng:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="DiagPortsBox" Width="160" Text="80, 443, 554, 8000, 37777" Margin="0,0,10,0"/>
+                                    <TextBlock Text="IP WAN Router:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="WanIpBox" Width="130" ToolTip="Tùy chọn để xác nhận CGNAT"/>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <Button Content="TCP Ping (5 lượt)" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnTcpPingClick"/>
+                                    <Button Content="Quét cổng" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Click="OnPortCheckClick"/>
+                                    <Button Content="Traceroute &amp; CGNAT" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Click="OnTracerouteClick"/>
+                                    <Button Content="Đo tốc độ (Speedtest)" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Click="OnSpeedTestClick"/>
+                                    <Button Content="Tra DNS (DoH)" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Click="OnDohClick"/>
+                                    <Button Content="Quét Wi-Fi Windows" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" Click="OnWifiScanClick"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardBorder}">
+                            <TextBox x:Name="DiagOutputBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="320" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto"/>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Sub-tab 2: Calculators -->
+            <TabItem Header="Tính toán kỹ thuật (HDD / PoE / DORI / Subnet / RJ45)">
+                <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="12"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="12"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- HDD Storage -->
+                        <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="1. Tính ổ cứng NVR &amp; Băng thông (RAID)" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Số cam:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="HddCamsBox" Width="50" Text="8" Margin="0,0,8,4"/>
+                                    <TextBlock Text="MP:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="HddMpBox" Width="45" Text="4" Margin="0,0,8,4"/>
+                                    <TextBlock Text="FPS:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="HddFpsBox" Width="45" Text="15" Margin="0,0,8,4"/>
+                                    <TextBlock Text="Ngày:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="HddDaysBox" Width="50" Text="30" Margin="0,0,8,4"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <ComboBox x:Name="HddCodecCombo" Width="90" Margin="0,0,8,4"/>
+                                    <ComboBox x:Name="HddRaidCombo" Width="90" Margin="0,0,8,4"/>
+                                    <TextBlock Text="Ổ:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="HddDrivesBox" Width="40" Text="2" Margin="0,0,4,4"/>
+                                    <TextBlock Text="x TB:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="HddSizeBox" Width="45" Text="4" Margin="0,0,8,4"/>
+                                    <Button Content="Tính HDD" Style="{StaticResource PrimaryButton}" Click="OnCalcHddClick"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="HddResultText" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- PoE & Voltage Drop -->
+                        <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="2. Ngân sách nguồn PoE &amp; Sụt áp cáp" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Cam thường (SL x W):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="PoeStdQtyBox" Width="45" Text="6" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="PoeStdWBox" Width="48" Text="7.5" Margin="0,0,8,4"/>
+                                    <TextBlock Text="PTZ (SL x W):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="PoePtzQtyBox" Width="45" Text="1" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="PoePtzWBox" Width="48" Text="22" Margin="0,0,8,4"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Cáp (m):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="PoeLenBox" Width="55" Text="75" Margin="0,0,8,4"/>
+                                    <TextBlock Text="AWG:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="PoeAwgBox" Width="45" Text="24" Margin="0,0,8,4"/>
+                                    <Button Content="Tính PoE" Style="{StaticResource PrimaryButton}" Click="OnCalcPoeClick"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="PoeResultText" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Lens / FOV / DORI -->
+                        <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="3. Ống kính, Góc nhìn (FOV) &amp; DORI (IEC 62676-4)" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <TextBlock Text="Cảm biến:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <ComboBox x:Name="SensorCombo" Width="85" Margin="0,0,8,4"/>
+                                    <TextBlock Text="Tiêu cự (mm):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="FocalBox" Width="50" Text="2.8" Margin="0,0,8,4"/>
+                                    <TextBlock Text="Px ngang:" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="ResWBox" Width="62" Text="2560" Margin="0,0,8,4"/>
+                                    <TextBlock Text="Khoảng cách (m):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                    <TextBox x:Name="DistBox" Width="50" Text="8" Margin="0,0,8,4"/>
+                                    <Button Content="Tính DORI" Style="{StaticResource PrimaryButton}" Click="OnCalcDoriClick"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="DoriResultText" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Subnet / CIDR -->
+                        <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="4. Máy tính Subnet / CIDR" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,8"/>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button Content="Tính Subnet" Style="{StaticResource PrimaryButton}" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnCalcSubnetClick"/>
+                                    <TextBox x:Name="SubnetInputBox" Text="192.168.1.14/24"/>
+                                </DockPanel>
+                                <TextBlock x:Name="SubnetResultText" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- RJ45 & PoE Pinout -->
+                        <Border Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <TextBlock Text="5. Sơ đồ bấm đầu mạng RJ45 (T568A / T568B) &amp; Chân nguồn PoE IEEE 802.3af/at" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,8"/>
+                                <DataGrid x:Name="PinoutGrid" IsReadOnly="True" Height="230">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Chân" Binding="{Binding Pin}" Width="55"/>
+                                        <DataGridTextColumn Header="Chuẩn T568A" Binding="{Binding T568AColor}" Width="*"/>
+                                        <DataGridTextColumn Header="Chuẩn T568B (Phổ biến)" Binding="{Binding T568BColor}" Width="*"/>
+                                        <DataGridTextColumn Header="Tín hiệu dữ liệu" Binding="{Binding DataRole}" Width="*"/>
+                                        <DataGridTextColumn Header="PoE Mode A (1-2/3-6)" Binding="{Binding PoeModeA}" Width="*"/>
+                                        <DataGridTextColumn Header="PoE Mode B (4-5/7-8)" Binding="{Binding PoeModeB}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Sub-tab 3: Offline Catalog & OUI & Reset -->
+            <TabItem Header="Từ điển phần cứng, OUI &amp; Reset">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="180"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                        <WrapPanel>
+                            <TextBox x:Name="CatalogSearchBox" Width="220" Margin="0,0,8,0" ToolTip="Tìm model camera / đầu ghi..."/>
+                            <Button Content="Tìm kiếm" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnSearchCatalogClick"/>
+                            <Button Content="Nạp CSDL CC0 (.json/.gz)" Style="{StaticResource SecondaryButton}" Margin="0,0,14,0" Click="OnImportCc0Click"/>
+                            <TextBox x:Name="OuiMacBox" Width="150" Text="44:19:B6:01:02:03" Margin="0,0,6,0" ToolTip="Nhập MAC để tra OUI"/>
+                            <Button Content="Tra MAC/OUI" Style="{StaticResource SecondaryButton}" Click="OnLookupOuiClick"/>
+                            <TextBlock x:Name="OuiResultText" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        </WrapPanel>
+                    </Border>
+
+                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
+                        <DataGrid x:Name="CatalogGrid" IsReadOnly="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Hãng" Binding="{Binding Brand}" Width="100"/>
+                                <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="180"/>
+                                <DataGridTextColumn Header="Kiểu" Binding="{Binding FormFactor}" Width="80"/>
+                                <DataGridTextColumn Header="Ống kính / FOV" Binding="{Binding LensesSummary}" Width="*"/>
+                                <DataGridTextColumn Header="IR" Binding="{Binding IrMeters}" Width="60"/>
+                                <DataGridTextColumn Header="Chuẩn IP" Binding="{Binding IpRating}" Width="75"/>
+                                <DataGridTextColumn Header="PoE" Binding="{Binding PoeSpec}" Width="80"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <Border Grid.Row="3" Style="{StaticResource CardBorder}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="ResetGuidesText" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"/>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Sub-tab 4: RTSP Builder & Stream Check -->
+            <TabItem Header="RTSP 17 hãng &amp; Kiểm tra luồng">
+                <Border Style="{StaticResource CardBorder}" Margin="0,12,0,0">
+                    <StackPanel>
+                        <WrapPanel Margin="0,0,0,10">
+                            <ComboBox x:Name="RtspVendorCombo" Width="130" Margin="0,0,8,4"/>
+                            <TextBox x:Name="RtspHostBox" Width="140" Text="192.168.1.64" Margin="0,0,8,4"/>
+                            <TextBox x:Name="RtspPortBox" Width="60" Text="554" Margin="0,0,8,4"/>
+                            <TextBox x:Name="RtspUserBox" Width="90" Text="admin" Margin="0,0,8,4"/>
+                            <PasswordBox x:Name="RtspPassBox" Width="110" Margin="0,0,8,4"/>
+                            <TextBox x:Name="RtspChanBox" Width="45" Text="1" Margin="0,0,8,4"/>
+                            <CheckBox x:Name="RtspMainCheck" Content="Main stream" IsChecked="True" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,10,4"/>
+                            <Button Content="Tạo URL" Style="{StaticResource SecondaryButton}" Margin="0,0,8,4" Click="OnBuildRtspClick"/>
+                            <Button Content="Kiểm tra RTSP TCP" Style="{StaticResource PrimaryButton}" Margin="0,0,0,4" Click="OnTestRtspClick"/>
+                        </WrapPanel>
+                        <TextBox x:Name="RtspUrlBox" FontFamily="Consolas" Margin="0,0,0,10"/>
+                        <TextBox x:Name="RtspOutputBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="220" FontFamily="Consolas"/>
+                    </StackPanel>
+                </Border>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

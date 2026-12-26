@@ -1,0 +1,59 @@
+name: Build Panadora iOS IPA
+
+on:
+  push:
+    branches: [panadora-fieldkit, main]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Install MAUI iOS workload
+        run: dotnet workload install maui-ios
+
+      - name: Build unsigned iOS app bundle (ios-arm64)
+        run: |
+          set -o pipefail
+          dotnet build src/ThoCam.Mobile/ThoCam.Mobile.csproj \
+            -f net9.0-ios \
+            -c Release \
+            -r ios-arm64 \
+            -p:ApplicationVersion="${{ github.run_number }}" \
+            -p:EnableCodeSigning=false \
+            -p:CodesignKey="" \
+            -p:ArchiveOnBuild=false
+
+      - name: Package IPA
+        id: pkg
+        run: |
+          APP_PATH=$(find src/ThoCam.Mobile/bin/Release/net9.0-ios/ios-arm64 -maxdepth 2 -name "*.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::Panadora .app bundle not found!"
+            find src/ThoCam.Mobile/bin -maxdepth 5
+            exit 1
+          fi
+          IPA_NAME="Panadora_1.0.0_b${{ github.run_number }}.ipa"
+          mkdir -p build_ipa/Payload
+          cp -R "$APP_PATH" build_ipa/Payload/
+          cd build_ipa
+          zip -r -y "../${IPA_NAME}" Payload
+          cd ..
+          ls -lh "$IPA_NAME"
+          echo "ipa_name=$IPA_NAME" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=Panadora_1.0.0_b${{ github.run_number }}_ipa" >> "$GITHUB_OUTPUT"
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.artifact_name }}
+          path: ${{ steps.pkg.outputs.ipa_name }}
+          retention-days: 30

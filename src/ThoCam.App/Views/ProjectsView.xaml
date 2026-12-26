@@ -1,0 +1,145 @@
+<UserControl x:Class="ThoCam.App.Views.ProjectsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Quản lý Dự án, Vật tư &amp; Bảo hành" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+            <Button Content="+ Tạo dự án mới" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" Click="OnCreateProjectClick"/>
+        </DockPanel>
+
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
+            <!-- Tab 1: Projects -->
+            <TabItem Header="Danh sách dự án">
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="0">
+                        <DataGrid x:Name="ProjectsGrid" SelectionChanged="OnProjectSelected" IsReadOnly="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Tên dự án" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="Khách hàng" Binding="{Binding ClientName}" Width="140"/>
+                                <DataGridTextColumn Header="Loại việc" Binding="{Binding JobKind}" Width="115"/>
+                                <DataGridTextColumn Header="Thiết bị" Binding="{Binding DeviceCount}" Width="70"/>
+                                <DataGridTextColumn Header="Cập nhật" Binding="{Binding UpdatedAt, StringFormat=dd/MM HH:mm}" Width="95"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Text="THÔNG TIN DỰ ÁN ĐANG MỞ" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,10"/>
+                            <TextBlock Text="Tên công trình:" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <TextBox x:Name="ProjNameBox" Margin="0,4,0,10"/>
+
+                            <TextBlock Text="Khách hàng / SĐT:" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Grid Margin="0,4,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="130"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ClientNameBox"/>
+                                <TextBox x:Name="ClientPhoneBox" Grid.Column="2"/>
+                            </Grid>
+
+                            <TextBlock Text="Loại công việc &amp; Trạng thái:" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <Grid Margin="0,4,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <ComboBox x:Name="JobKindCombo"/>
+                                <ComboBox x:Name="JobStatusCombo" Grid.Column="2"/>
+                            </Grid>
+
+                            <TextBlock x:Name="MergeWarningText" Visibility="Collapsed" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                            <WrapPanel>
+                                <Button Content="Lưu dự án" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="OnSaveProjectClick"/>
+                                <Button Content="Xóa dự án" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="OnDeleteProjectClick"/>
+                            </WrapPanel>
+
+                            <TextBlock x:Name="ProjStatsText" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: Materials & CSV -->
+            <TabItem Header="Kho Vật tư &amp; Combo (CSV)">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBox x:Name="MatSkuBox" Width="90" Margin="0,0,6,0" ToolTip="SKU"/>
+                            <TextBox x:Name="MatNameBox" Width="240" Margin="0,0,6,0" ToolTip="Tên vật tư"/>
+                            <TextBox x:Name="MatUnitBox" Width="65" Text="Cái" Margin="0,0,6,0"/>
+                            <TextBox x:Name="MatPriceBox" Width="110" Text="950000" Margin="0,0,6,0" ToolTip="Đơn giá VND"/>
+                            <TextBox x:Name="MatWarBox" Width="55" Text="24" Margin="0,0,8,0" ToolTip="Bảo hành (tháng)"/>
+                            <Button Content="+ Thêm vật tư" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="OnAddMaterialClick"/>
+                            <Button Content="Xuất CSV" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OnExportCsvClick"/>
+                            <Button Content="Nhập CSV" Style="{StaticResource SecondaryButton}" Click="OnImportCsvClick"/>
+                        </WrapPanel>
+                    </Border>
+
+                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
+                        <DataGrid x:Name="MaterialsGrid" IsReadOnly="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="SKU" Binding="{Binding Sku}" Width="110"/>
+                                <DataGridTextColumn Header="Tên vật tư" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="ĐVT" Binding="{Binding Unit}" Width="70"/>
+                                <DataGridTextColumn Header="Đơn giá (VND)" Binding="{Binding UnitPrice, StringFormat=N0}" Width="130"/>
+                                <DataGridTextColumn Header="BH (tháng)" Binding="{Binding DefaultWarrantyMonths}" Width="90"/>
+                                <DataGridTextColumn Header="Nhóm" Binding="{Binding Category}" Width="100"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: Warranties -->
+            <TabItem Header="Theo dõi Bảo hành &amp; Bảo trì">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <WrapPanel>
+                            <TextBox x:Name="WarItemBox" Width="220" Margin="0,0,6,0" ToolTip="Tên thiết bị / món"/>
+                            <TextBox x:Name="WarSerialBox" Width="150" Margin="0,0,6,0" ToolTip="Số Serial"/>
+                            <TextBox x:Name="WarMonthsBox" Width="70" Text="24" Margin="0,0,8,0" ToolTip="Số tháng bảo hành"/>
+                            <Button Content="+ Ghi nhận bảo hành vào dự án đang mở" Style="{StaticResource PrimaryButton}" Click="OnAddWarrantyClick"/>
+                        </WrapPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
+                        <DataGrid x:Name="WarrantyGrid" IsReadOnly="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Dự án" Binding="{Binding Item.ProjectName}" Width="160"/>
+                                <DataGridTextColumn Header="Thiết bị" Binding="{Binding Item.ItemName}" Width="*"/>
+                                <DataGridTextColumn Header="Serial" Binding="{Binding Item.SerialNumber}" Width="130"/>
+                                <DataGridTextColumn Header="Hết hạn BH" Binding="{Binding Item.WarrantyEndsAt, StringFormat=dd/MM/yyyy}" Width="110"/>
+                                <DataGridTextColumn Header="Còn lại (ngày)" Binding="{Binding DaysRemaining}" Width="110"/>
+                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status}" Width="110"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

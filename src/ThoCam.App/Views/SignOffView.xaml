@@ -1,0 +1,166 @@
+<UserControl x:Class="ThoCam.App.Views.SignOffView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:ThoCam.App.Controls">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Báo giá, VietQR &amp; Biên bản Nghiệm thu" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Xuất PDF Báo giá" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OnExportQuotePdfClick"/>
+                <Button Content="Xuất Excel (.xlsx)" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OnExportXlsxClick"/>
+                <Button Content="Xuất PDF Nghiệm thu" Style="{StaticResource PrimaryButton}" Click="OnExportAcceptancePdfClick"/>
+            </StackPanel>
+        </DockPanel>
+
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
+            <!-- Sub-tab 1: Quote & VietQR -->
+            <TabItem Header="Báo giá &amp; VietQR đặt cọc">
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="300"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0,0,0,10">
+                            <WrapPanel>
+                                <TextBox x:Name="LineNameBox" Width="200" Margin="0,0,6,4" ToolTip="Tên hạng mục / vật tư"/>
+                                <TextBox x:Name="LineQtyBox" Width="50" Text="1" Margin="0,0,6,4" ToolTip="Số lượng"/>
+                                <TextBox x:Name="LinePriceBox" Width="110" Text="950.000" Margin="0,0,6,4" ToolTip="Đơn giá VND"/>
+                                <Button Content="+ Thêm dòng" Style="{StaticResource PrimaryButton}" Margin="0,0,6,4" Click="OnAddQuoteLineClick"/>
+                                <Button Content="Áp Combo mẫu" Style="{StaticResource SecondaryButton}" Margin="0,0,6,4" Click="OnApplyComboClick"/>
+                                <Button Content="Xóa dòng chọn" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4" Click="OnDeleteQuoteLineClick"/>
+                            </WrapPanel>
+                        </Border>
+
+                        <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0" Margin="0,0,0,10">
+                            <DataGrid x:Name="QuoteGrid" IsReadOnly="True">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Hạng mục" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="ĐVT" Binding="{Binding Unit}" Width="55"/>
+                                    <DataGridTextColumn Header="SL" Binding="{Binding Quantity}" Width="50"/>
+                                    <DataGridTextColumn Header="Đơn giá" Binding="{Binding UnitPrice, StringFormat=N0}" Width="105"/>
+                                    <DataGridTextColumn Header="Thành tiền" Binding="{Binding LineTotal, StringFormat=N0}" Width="115"/>
+                                    <DataGridTextColumn Header="BH" Binding="{Binding WarrantyMonths}" Width="45"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
+
+                        <Border Grid.Row="2" Style="{StaticResource CardBorder}">
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Text="Chiết khấu (%):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                <TextBox x:Name="DiscountBox" Width="50" Text="0" Margin="0,0,10,4"/>
+                                <CheckBox x:Name="VatCheck" Content="VAT (%):" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                <TextBox x:Name="VatBox" Width="45" Text="8" Margin="0,0,10,4"/>
+                                <TextBlock Text="Tiền cọc (VND):" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,4,4"/>
+                                <TextBox x:Name="DepositBox" Width="105" Text="0" Margin="0,0,10,4"/>
+                                <Button Content="Cập nhật &amp; Sinh VietQR" Style="{StaticResource PrimaryButton}" Click="OnRecalcQuoteClick"/>
+                            </WrapPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Right: Totals + Live VietQR -->
+                    <Border Grid.Column="2" Style="{StaticResource CardBorder}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="TỔNG HỢP &amp; MÃ VIETQR (NAPAS)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,8"/>
+                                <TextBlock x:Name="TotalsText" FontFamily="Consolas" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                                <TextBlock Text="Ngân hàng (39 BIN NAPAS):" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <ComboBox x:Name="BankCombo" DisplayMemberPath="FullName" Margin="0,4,0,8"/>
+                                <TextBlock Text="Số tài khoản nhận cọc:" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <TextBox x:Name="BankAcctBox" Margin="0,4,0,10"/>
+
+                                <Border Background="White" CornerRadius="8" Padding="8" HorizontalAlignment="Center" Margin="0,4,0,8">
+                                    <Image x:Name="QrImage" Width="170" Height="170" Stretch="Uniform"/>
+                                </Border>
+                                <TextBlock x:Name="QrStatusText" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Sub-tab 2: Acceptance Checklist & Hand-drawn Signatures -->
+            <TabItem Header="Nghiệm thu, Bàn giao &amp; Chữ ký">
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.15*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource CardBorder}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                                <TextBlock Text="THÔNG TIN BÊN A &amp; BÀN GIAO" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,6"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PartyACompanyBox" ToolTip="Tên khách hàng / Công ty Bên A" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="PartyARepBox" Grid.Column="2" ToolTip="Người đại diện Bên A" Margin="0,0,0,6"/>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="160"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="InstallAddrBox" ToolTip="Địa chỉ lắp đặt"/>
+                                    <TextBox x:Name="AccountUserBox" Grid.Column="2" ToolTip="Tài khoản bàn giao (không lưu mật khẩu)"/>
+                                </Grid>
+                                <CheckBox x:Name="UserGuidedCheck" Content="Đã hướng dẫn khách hàng xem từ xa và sử dụng hệ thống" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,8,0,0"/>
+                            </StackPanel>
+
+                            <DataGrid x:Name="ChecklistGrid" Grid.Row="1">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Hạng mục nghiệm thu" Binding="{Binding Label}" Width="*"/>
+                                    <DataGridTextColumn Header="Trạng thái (pending/pass/fail/na)" Binding="{Binding State}" Width="165"/>
+                                    <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="140"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Right: Signatures -->
+                    <Border Grid.Column="2" Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="Chữ ký Bên A (Khách hàng):" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                <Button Content="Xóa ký A" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Padding="8,4" Click="OnClearSigAClick"/>
+                            </DockPanel>
+                            <ctrl:SignatureCanvasControl x:Name="SigCanvasA" Height="150" Margin="0,0,0,14"/>
+
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="Chữ ký Bên B (Kỹ thuật viên):" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                <Button Content="Xóa ký B" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Padding="8,4" Click="OnClearSigBClick"/>
+                            </DockPanel>
+                            <ctrl:SignatureCanvasControl x:Name="SigCanvasB" Height="150" Margin="0,0,0,14"/>
+
+                            <Button Content="Lưu biên bản nghiệm thu" Style="{StaticResource PrimaryButton}" Click="OnSaveAcceptanceClick"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

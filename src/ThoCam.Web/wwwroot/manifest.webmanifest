@@ -1,0 +1,17 @@
+{
+  "name": "Panadora — Camera & Mạng",
+  "short_name": "Panadora",
+  "description": "Bộ công cụ hiện trường cho kỹ thuật viên Camera & Mạng — Copyright (C) 2026 Panadora",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1424",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

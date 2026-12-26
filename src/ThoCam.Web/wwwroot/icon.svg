@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b1424"/>
+  <circle cx="256" cy="240" r="144" fill="#132238" stroke="#0ea5e9" stroke-width="24"/>
+  <circle cx="256" cy="240" r="76" fill="#0ea5e9" opacity="0.22"/>
+  <circle cx="256" cy="240" r="44" fill="#38bdf8"/>
+  <circle cx="236" cy="220" r="12" fill="#e0f2fe"/>
+  <text x="256" y="450" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="56">PANADORA</text>
+</svg>
