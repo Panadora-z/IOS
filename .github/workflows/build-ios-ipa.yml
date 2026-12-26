@@ -12,15 +12,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 10
+      - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '9.0.x'
 
-      - name: Pin CI to .NET 10 SDK & Install MAUI iOS workload
+      - name: Pin CI to .NET 9 SDK & Install MAUI iOS workload
         run: |
-          SDK_VER=$(dotnet --list-sdks | grep '^10\.' | tail -n 1 | awk '{print $1}')
+          SDK_VER=$(dotnet --list-sdks | grep '^9\.' | tail -n 1 | awk '{print $1}')
           echo "Using .NET SDK: $SDK_VER"
+          xcodebuild -version
           echo "{\"sdk\":{\"version\":\"$SDK_VER\",\"rollForward\":\"latestPatch\"}}" > global.json
           dotnet workload install maui-ios
 
@@ -28,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           dotnet build src/ThoCam.Mobile/ThoCam.Mobile.csproj \
-            -f net10.0-ios \
+            -f net9.0-ios \
             -c Release \
             -r ios-arm64 \
             -p:ApplicationVersion="${{ github.run_number }}" \
@@ -40,7 +41,7 @@ jobs:
       - name: Package IPA
         id: pkg
         run: |
-          APP_PATH=$(find src/ThoCam.Mobile/bin/Release/net10.0-ios/ios-arm64 -maxdepth 2 -name "*.app" -type d | head -n 1)
+          APP_PATH=$(find src/ThoCam.Mobile/bin/Release/net9.0-ios/ios-arm64 -maxdepth 2 -name "*.app" -type d | head -n 1)
           if [ -z "$APP_PATH" ]; then
             echo "::error::Panadora .app bundle not found!"
             find src/ThoCam.Mobile/bin -maxdepth 5
