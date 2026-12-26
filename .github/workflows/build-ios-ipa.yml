@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,11 +17,14 @@ jobs:
         with:
           dotnet-version: '9.0.x'
 
-      - name: Pin CI to .NET 9 SDK & Install MAUI iOS workload
+      - name: Pin CI to .NET 9 SDK, Select Xcode 26.5 & Install MAUI iOS workload
         run: |
+          if [ -d "/Applications/Xcode_26.5.app/Contents/Developer" ]; then
+            sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
+          fi
+          xcodebuild -version
           SDK_VER=$(dotnet --list-sdks | grep '^9\.' | tail -n 1 | awk '{print $1}')
           echo "Using .NET SDK: $SDK_VER"
-          xcodebuild -version
           echo "{\"sdk\":{\"version\":\"$SDK_VER\",\"rollForward\":\"latestPatch\"}}" > global.json
           dotnet workload install maui-ios
 
